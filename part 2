@@ -1,0 +1,3373 @@
+--script chunk 2
+
+
+        local EL, GU, runtimeUtilityModule, CameraController, FighterController
+        local workspaceCamera = workspace.CurrentCamera
+        local Camera = workspace.CurrentCamera
+
+        task.spawn(function()
+            if not game:IsLoaded() then game.Loaded:Wait() end
+            
+            local success, err = pcall(function()
+                EL = require(Modules:WaitForChild("EnumLibrary", 5))
+                GU = require(ReplicatedStorage.Modules.GameplayUtility)
+                
+                local replicatedStorageInstance = game:GetService("ReplicatedStorage")
+                runtimeUtilityModule = require(replicatedStorageInstance:WaitForChild("Modules"):WaitForChild("Utility", 5))
+                
+                local players = game:GetService("Players")
+                while not CameraController do
+                    local success2, result = pcall(function()
+                        return require(players.LocalPlayer.PlayerScripts:WaitForChild("Controllers", 5):WaitForChild("CameraController", 5))
+                    end)
+                    if success2 and result then
+                        CameraController = result
+                        break
+                    end
+                    task.wait(0.5)
+                end
+                
+                while not FighterController do
+                    local success3, result3 = pcall(function()
+                        return require(players.LocalPlayer.PlayerScripts:WaitForChild("Controllers", 5):WaitForChild("FighterController", 5))
+                    end)
+                    if success3 and result3 then
+                        FighterController = result3
+                        break
+                    end
+                    task.wait(0.5)
+                end
+            end)
+            
+            if not success then
+                warn("Failed to load modules:", err)
+            end
+        end)
+
+                            currentFrameTargetCache = nil
+                            lastCacheTick = 0
+                            isCurrentlyProcessingTarget = false
+                            ActiveConnectionsContainer = {}
+                            closestPlrInstance = nil
+
+
+
+
+
+
+
+
+
+
+                            
+
+
+
+
+                            
+
+
+
+
+
+
+                                        shoottimer = 0
+                                        local currenttarget = nil
+                                        farPos = nil
+                                        targetUpdateTimer = 0
+                                        explttimer = 0
+                                        targetChar = nil
+                                        local target = nil
+
+
+    local __AimbotPlayers = game:GetService("Players")
+    local __AimbotRunService = game:GetService("RunService")
+    local __AimbotLocalPlayer = __AimbotPlayers.LocalPlayer
+
+    local __AimbotConfig = getgenv().AimbotConfig or {}
+    getgenv().AimbotConfig = __AimbotConfig
+
+    do
+        local c = __AimbotConfig
+        c.HitPart   = c.HitPart or "Head"
+        c.FOVRadius = tonumber(aimbotfov) or c.FOVRadius or 100
+        if showaimbotfov ~= nil then c.ShowFOV = showaimbotfov end
+        c.FOVColor  = c.FOVColor or Color3.fromRGB(255, 255, 255)
+    end
+
+    local __AimbotDeadState = Enum.HumanoidStateType.Dead
+    local __AimbotCircleClass = Drawing and Drawing.new
+
+    local __AimbotFOV
+    if __AimbotCircleClass then
+        __AimbotFOV = Drawing.new("Circle")
+        __AimbotFOV.Thickness = 1
+        __AimbotFOV.Filled = false
+        __AimbotFOV.Visible = false
+    end
+
+    local __AimbotEXCLUDE = Enum.RaycastFilterType.Exclude or Enum.RaycastFilterType.Blacklist
+    local __AimbotRayParams = RaycastParams.new()
+    __AimbotRayParams.FilterType = __AimbotEXCLUDE
+    __AimbotRayParams.IgnoreWater = true
+    __AimbotRayParams.RespectCanCollide = true
+
+    local __AimbotR15Parts = {
+        "Head", "UpperTorso", "LowerTorso", "HumanoidRootPart",
+        "LeftUpperArm", "LeftLowerArm", "LeftHand",
+        "RightUpperArm", "RightLowerArm", "RightHand",
+        "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
+        "RightUpperLeg", "RightLowerLeg", "RightFoot",
+    }
+
+    local function __AimbotReadGlobal(name, default)
+        local g = getgenv and getgenv() or nil
+        if g and g[name] ~= nil then return g[name] end
+        if _G and _G[name] ~= nil then return _G[name] end
+        return default
+    end
+
+    local function __AimbotGetReactionTime()
+        return tonumber(__AimbotReadGlobal("aimbotreactiontime", 0)) or 0
+    end
+
+    local function __AimbotGetForgetTime()
+        return tonumber(__AimbotReadGlobal("aimbotforgettime", 1)) or 1
+    end
+
+    local function __AimbotGetTargetPartName()
+        return __AimbotReadGlobal("aimbottargetpart", "Head") or "Head"
+    end
+
+    local function __AimbotIsClosestPart()
+        return __AimbotReadGlobal("aimbotclosestpart", false) == true
+    end
+
+    local function __AimbotGetFOVPosition()
+        return __AimbotReadGlobal("aimbotfovposition", "screen center") or "screen center"
+    end
+
+    local function __AimbotGetFOVRadius()
+        local radius = tonumber(aimbotfov) or tonumber(__AimbotReadGlobal("aimbotfov", nil)) or __AimbotConfig.FOVRadius or 100
+        if radius <= 0 then radius = 100 end
+        return radius
+    end
+
+    local function __AimbotTeamId(player)
+        local attr = player:GetAttribute("TeamID")
+        if attr == nil then attr = player:GetAttribute("Team") end
+        if attr == nil then attr = player:GetAttribute("TeamId") end
+        if attr ~= nil then return attr end
+
+        local obj = player:FindFirstChild("TeamID")
+            or player:FindFirstChild("TeamId")
+            or player:FindFirstChild("Team")
+        if obj and obj:IsA("ValueBase") then return obj.Value end
+
+        local team = player.Team
+        if team ~= nil then return team end
+
+        return nil
+    end
+
+    local function __AimbotIsEnemy(player)
+        if player == __AimbotLocalPlayer then return false end
+
+        local myId    = __AimbotTeamId(__AimbotLocalPlayer)
+        local theirId = __AimbotTeamId(player)
+
+        if myId ~= nil and theirId ~= nil then
+            return myId ~= theirId
+        end
+
+        local myTeam    = __AimbotLocalPlayer.Team
+        local theirTeam = player.Team
+
+        if myTeam and theirTeam then
+            if myTeam == theirTeam and not __AimbotLocalPlayer.Neutral then
+                return false
+            end
+            return true
+        end
+
+        return true
+    end
+
+    local function __AimbotWallcheckOn()
+        local v = getgenv().wallCheckAim
+        if v == nil then v = wallCheckAim end
+        if v == nil then v = _G.wallCheckAim end
+        if type(v) == "boolean" then return v end
+        if type(v) == "table" and v.Value ~= nil then return v.Value == true end
+        return false
+    end
+
+    local function __AimbotVisible(targetPart)
+        local myChar = __AimbotLocalPlayer.Character
+        local cam    = workspace.CurrentCamera
+        if not myChar or not cam or not targetPart or not targetPart.Parent then return true end
+
+        local char = targetPart.Parent
+        if not char:IsA("Model") then
+            char = targetPart:FindFirstAncestorOfClass("Model")
+        end
+        if not char then return true end
+
+        local targetPos = targetPart.Position
+        __AimbotRayParams.FilterDescendantsInstances = { myChar, char }
+
+        local origins = { cam.CFrame.Position }
+        local head = myChar:FindFirstChild("Head")
+        if head and head:IsA("BasePart") then
+            table.insert(origins, head.Position)
+        end
+
+        for _, origin in ipairs(origins) do
+            local dir  = targetPos - origin
+            local dist = dir.Magnitude
+            if dist <= 0.001 then return true end
+            local hit = workspace:Raycast(origin, dir, __AimbotRayParams)
+            if not hit then return true end
+            if hit.Instance:IsDescendantOf(char) then return true end
+            if (hit.Position - origin).Magnitude >= dist - 0.75 then return true end
+        end
+
+        return false
+    end
+
+    local function __AimbotIsAlive(player)
+        if not player or player.Parent ~= __AimbotPlayers then return false end
+        if not __AimbotIsEnemy(player) then return false end
+
+        local char = player.Character
+        if not char or not char.Parent then return false end
+
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum then return false end
+        if hum.Health <= 0 then return false end
+
+        local ok, state = pcall(hum.GetState, hum)
+        if ok and state == __AimbotDeadState then return false end
+
+        return true
+    end
+
+    local __AimbotCachedPart        = nil
+    local __AimbotCandidatePlayer   = nil
+    local __AimbotCandidateTime     = 0
+    local __AimbotLastLockTime      = 0
+    local __AimbotLastLockedPlayer  = nil
+
+    local function __AimbotClearLock()
+        __AimbotCachedPart       = nil
+        __AimbotCandidatePlayer  = nil
+        __AimbotLastLockedPlayer = nil
+    end
+
+    local function __AimbotFOVOrigin(cam)
+        local mode = __AimbotGetFOVPosition()
+
+        if mode == "position on barrel" then
+            local fc
+            pcall(function()
+                local ps    = __AimbotLocalPlayer:FindFirstChild("PlayerScripts")
+                local ctrls = ps and ps:FindFirstChild("Controllers")
+                local fcMod = ctrls and ctrls:FindFirstChild("FighterController")
+                if fcMod then fc = require(fcMod) end
+            end)
+            local lf   = fc and fc.LocalFighter
+            local item = lf and lf.EquippedItem
+            if item and item.ViewModel and item.ViewModel.GetMuzzlePosition then
+                local ok, pos = pcall(item.ViewModel.GetMuzzlePosition, item.ViewModel)
+                if ok and pos then
+                    local sp, vis = cam:WorldToViewportPoint(pos)
+                    if vis then return Vector2.new(sp.X, sp.Y) end
+                end
+            end
+        elseif mode == "position on target" and __AimbotCachedPart and __AimbotCachedPart.Parent then
+            local sp, vis = cam:WorldToViewportPoint(__AimbotCachedPart.Position)
+            if vis then return Vector2.new(sp.X, sp.Y) end
+        end
+
+        return cam.ViewportSize / 2
+    end
+
+    local function __AimbotClosestPart(char, origin, wallcheck)
+        local cam = workspace.CurrentCamera
+        if not cam then return nil, math.huge end
+
+        local candidates = {}
+        for _, partName in ipairs(__AimbotR15Parts) do
+            local part = char:FindFirstChild(partName)
+            if part and part:IsA("BasePart") then
+                local sp, vis = cam:WorldToViewportPoint(part.Position)
+                if vis then
+                    local d = (Vector2.new(sp.X, sp.Y) - origin).Magnitude
+                    table.insert(candidates, { part = part, dist = d })
+                end
+            end
+        end
+
+        table.sort(candidates, function(a, b) return a.dist < b.dist end)
+
+        for _, candidate in ipairs(candidates) do
+            if not wallcheck or __AimbotVisible(candidate.part) then
+                return candidate.part, candidate.dist
+            end
+        end
+
+        return nil, math.huge
+    end
+
+    local function __AimbotCacheValid()
+        local part = __AimbotCachedPart
+        if not part or not part.Parent or not part:IsA("BasePart") then return nil end
+
+        local player = __AimbotLastLockedPlayer
+        if not __AimbotIsAlive(player) then return nil end
+
+        local char = player.Character
+        if not char or not part:IsDescendantOf(char) then return nil end
+
+        local cam = workspace.CurrentCamera
+        if not cam then return nil end
+
+        local sp, onScreen = cam:WorldToViewportPoint(part.Position)
+        if not onScreen then return nil end
+
+        local origin = __AimbotFOVOrigin(cam)
+        if (Vector2.new(sp.X, sp.Y) - origin).Magnitude > __AimbotGetFOVRadius() then return nil end
+
+        if __AimbotWallcheckOn() and not __AimbotVisible(part) then return nil end
+
+        return part
+    end
+
+    __AimbotRunService.RenderStepped:Connect(function()
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+
+        local on = aimboton == true
+        local show = showaimbotfov
+        if show == nil then show = __AimbotConfig.ShowFOV end
+
+        if not __AimbotFOV then return end
+
+        __AimbotFOV.Position = __AimbotFOVOrigin(cam)
+        __AimbotFOV.Radius   = __AimbotGetFOVRadius()
+        __AimbotFOV.Color    = __AimbotConfig.FOVColor or Color3.fromRGB(255, 255, 255)
+        __AimbotFOV.Visible  = on and show == true
+
+        if not on then
+            __AimbotClearLock()
+        end
+    end)
+
+    local function __AimbotGetTarget()
+        local cam = workspace.CurrentCamera
+        if not cam then return nil, nil end
+
+        local origin         = __AimbotFOVOrigin(cam)
+        local fovRadius      = __AimbotGetFOVRadius()
+        local wallcheck      = __AimbotWallcheckOn()
+        local useClosest     = __AimbotIsClosestPart()
+        local targetPartName = __AimbotGetTargetPartName()
+
+        local bestPart, bestPlayer, bestDist = nil, nil, fovRadius
+
+        for _, player in ipairs(__AimbotPlayers:GetPlayers()) do
+            if __AimbotIsAlive(player) then
+                local char = player.Character
+
+                if useClosest then
+                    local closestPart, closestDist = __AimbotClosestPart(char, origin, wallcheck)
+                    if closestPart and closestDist < bestDist then
+                        bestDist   = closestDist
+                        bestPart   = closestPart
+                        bestPlayer = player
+                    end
+                else
+                    local part = char:FindFirstChild(targetPartName, true)
+                    if not (part and part:IsA("BasePart") and part:IsDescendantOf(char)) then
+                        part = char:FindFirstChild("Head")
+                    end
+                    if part and part:IsA("BasePart") then
+                        local sp, onScreen = cam:WorldToViewportPoint(part.Position)
+                        if onScreen then
+                            local d = (Vector2.new(sp.X, sp.Y) - origin).Magnitude
+                            if d < bestDist then
+                                if not wallcheck or __AimbotVisible(part) then
+                                    bestDist   = d
+                                    bestPart   = part
+                                    bestPlayer = player
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        return bestPart, bestPlayer
+    end
+
+    task.spawn(function()
+        if not game:IsLoaded() then game.Loaded:Wait() end
+        while not CameraController do
+            local success, result = pcall(function()
+                local scripts = __AimbotLocalPlayer:WaitForChild("PlayerScripts", 5)
+                local ctrls   = scripts and scripts:WaitForChild("Controllers", 4)
+                local script_ = ctrls and ctrls:WaitForChild("CameraController", 4)
+                if script_ then return require(script_) end
+            end)
+            if success and result then
+                CameraController = result
+                break
+            end
+            task.wait(0.25)
+        end
+    end)
+
+    local __AimbotTargeter = {}
+
+    function __AimbotTargeter:GetCustomTarget()
+        if not aimboton then
+            __AimbotClearLock()
+            return nil
+        end
+
+        local now      = tick()
+        local forget   = __AimbotGetForgetTime()
+        local reaction = __AimbotGetReactionTime() / 1000
+
+        if __AimbotLastLockedPlayer and not __AimbotIsAlive(__AimbotLastLockedPlayer) then
+            __AimbotClearLock()
+        end
+
+        local rawPart, rawPlayer = __AimbotGetTarget()
+
+        if not rawPart then
+            local cached = __AimbotCacheValid()
+            if cached then
+                __AimbotLastLockTime = now
+                return cached
+            end
+            __AimbotCachedPart      = nil
+            __AimbotCandidatePlayer = nil
+            if (now - __AimbotLastLockTime) > forget then
+                __AimbotLastLockedPlayer = nil
+            end
+            return nil
+        end
+
+        if rawPlayer ~= __AimbotLastLockedPlayer then
+            if __AimbotCandidatePlayer ~= rawPlayer then
+                __AimbotCandidatePlayer = rawPlayer
+                __AimbotCandidateTime   = now
+            end
+
+            if (now - __AimbotCandidateTime) >= reaction then
+                __AimbotCachedPart       = rawPart
+                __AimbotLastLockedPlayer = rawPlayer
+                __AimbotLastLockTime     = now
+            else
+                local cached = __AimbotCacheValid()
+                if cached then
+                    __AimbotLastLockTime = now
+                    return cached
+                end
+                return nil
+            end
+        else
+            __AimbotCachedPart   = rawPart
+            __AimbotLastLockTime = now
+        end
+
+        return __AimbotCachedPart
+    end
+
+    PlayerTargeter = __AimbotTargeter
+
+    __AimbotPlayers.PlayerRemoving:Connect(function(player)
+        if player == __AimbotLastLockedPlayer then
+            __AimbotClearLock()
+        end
+    end)
+
+    __AimbotLocalPlayer.CharacterAdded:Connect(function()
+        __AimbotClearLock()
+    end)
+
+    table.insert(ActiveConnectionsContainer, __AimbotRunService.PreRender:Connect(function(dt)
+        if not CameraController or not CameraController.MimicRotation then return end
+        local targetPart = __AimbotTargeter:GetCustomTarget()
+        if targetPart and targetPart.Parent then
+            pcall(function()
+                local cam = workspace.CurrentCamera
+                if not cam then return end
+                local currentCamCF        = cam.CFrame
+                local targetDirectionCF   = CFrame.lookAt(currentCamCF.Position, targetPart.Position)
+                local baseSmoothnessWeight = math.max(1, tonumber(lastSmoothnessValue) or 1)
+                local frameSpeedFactor    = 100
+                local calculatedLerpStep  = math.clamp((dt * frameSpeedFactor) / baseSmoothnessWeight, 0, 1)
+                local blendedLookVectorCF = currentCamCF:Lerp(targetDirectionCF, calculatedLerpStep)
+                CameraController:MimicRotation(blendedLookVectorCF)
+            end)
+        end
+    end))
+
+
+
+
+
+                                    RandomGen = Random.new()
+                                    lastTargetUpdate = 0
+                                    local cachedtarget = nil
+
+                                lastAutoShootFire = 0
+
+                                ReplicatedStorage = game:GetService("ReplicatedStorage")
+                                local target = nil
+
+
+
+
+                                lastTargetUpdate = 0
+                                targetUpdateTimer = 0
+                                explttimer = 0
+                                TARGET_REFRESH_RATE = 0.08
+
+                                appliedAimbotHooks = {}
+                            UtilityModule, EnumLibraryModule = nil, nil
+
+                            task.spawn(function()
+                                ReplicatedStorage = game:GetService("ReplicatedStorage")
+                                
+                                modules = ReplicatedStorage:WaitForChild("Modules", 10)
+                                if modules then
+                                    utility = modules:WaitForChild("Utility", 5)
+                                    enumLib = modules:WaitForChild("EnumLibrary", 5)
+                                    
+                                    if utility then
+                                        ok, result = pcall(function() return require(utility) end)
+                                        if ok then UtilityModule = result end
+                                    end
+                                    
+                                    if enumLib then
+                                        ok, result = pcall(function() return require(enumLib) end)
+                                        if ok then EnumLibraryModule = result end
+                                    end
+                                end
+                            end)
+
+
+
+                                currentAmmo = nil
+
+
+
+
+
+                                    --noclip
+                                    function noclipLoop()
+                                        if not noclipEnabled then return end
+                                        local character = Player.Character
+                                        if not character then return end
+                                        
+                                        if noclipEnabled then
+
+                                            for _, part in ipairs(character:GetDescendants()) do
+                                                if part:IsA("BasePart") then
+                                                    part.CanCollide = false
+                                                    part.CanTouch = false
+                                                end
+                                            end
+
+                                        end
+                                    end
+
+                                        function noclip()
+                                            if noclipEnabled == true then
+                                            noclipLoop()
+                                        end
+                                    end
+
+
+            COLOR_BLUE_FALLBACK = Color3.fromRGB(0, 0, 255)
+            COLOR_BLACK = Color3.fromRGB(0, 0, 0)
+            lastAnimationChangerState = false
+
+
+
+
+
+    local AnimPlayer = (function()
+        local PRESETS = {
+            ["Spinning"]            = "rbxassetid://113977825055867",
+            ["Orbit"]               = "rbxassetid://92129176254703",
+            ["Orbit V2"]            = "rbxassetid://74035683932581",
+            ["Helicopter"]          = "rbxassetid://76510079095692",
+            ["Tank"]                = "rbxassetid://115951523870527",
+            ["tank"]                = "rbxassetid://115951523870527",
+            ["Gun"]                 = "rbxassetid://107728954756412",
+            ["gun"]                 = "rbxassetid://107728954756412",
+            ["Bodybuilder"]         = 3994130516,
+            ["Dolphin Dance"]       = 5938365243,
+            ["Dance"]               = 507771019,
+            ["Dance Break"]         = 94258912028011,
+            ["Floss"]               = 72174079036035,
+            ["Frosty Flair"]        = 10214406616,
+            ["Full Wiggle"]         = 86520127496722,
+            ["Ghost Floating"]      = 75911227509248,
+            ["Gangnam Style"]       = 78801539668900,
+            ["Hip Bounce"]          = 123602332785269,
+            ["Hype Dance"]          = 93079641847306,
+            ["Kicking Feet"]        = 109814083870185,
+            ["Line Dance"]          = 4049646104,
+            ["Lay Floating"]        = 126579240140537,
+            ["Let's Drive"]         = 17360720445,
+            ["Long Legs"]           = 82416741608012,
+            ["Rock Out"]            = 18225077553,
+            ["Samba"]               = 6869813008,
+            ["Still Standing"]      = 11435177473,
+            ["Spiral"]              = 81926730031709,
+            ["Solar System"]        = 118314972618293,
+            ["Twirl"]               = 3716633898,
+            ["Take Me Under"]       = 6797938823,
+            ["The Worm"]            = 99563207397301,
+            ["Take the L"]          = 110664723286332,
+            ["Zesty"]               = 102901317133934,
+        }
+
+        local state = {
+            CurrentTrack     = nil,
+            CurrentAnimation = nil,
+            CurrentHumanoid  = nil,
+            CurrentAnimator  = nil,
+            ReplayToken      = 0,
+            LastReplay       = 0,
+            PlayKey          = nil,
+            Conn             = nil,
+            CharacterConn    = nil,
+            RemovingConn     = nil,
+        }
+
+        local function currentKey()
+            return (animationchangermode or "") .. "|" .. tostring(animationchangerCustomId or "")
+        end
+
+        local function stopAnimation()
+            state.ReplayToken = state.ReplayToken + 1
+            if state.CurrentTrack then
+                pcall(state.CurrentTrack.Stop, state.CurrentTrack, 0.1)
+                pcall(state.CurrentTrack.Destroy, state.CurrentTrack)
+                state.CurrentTrack = nil
+            end
+            if state.CurrentAnimation then
+                state.CurrentAnimation:Destroy()
+                state.CurrentAnimation = nil
+            end
+            state.CurrentHumanoid = nil
+            state.CurrentAnimator = nil
+        end
+
+        local function resolveId(mode)
+            if mode == "Custom" then
+                return tostring(animationchangerCustomId or ""):match("%d+")
+            end
+            local preset = PRESETS[mode]
+            if type(preset) == "number" then
+                return tostring(preset), true
+            elseif type(preset) == "string" then
+                return preset:match("%d+")
+            end
+            return nil
+        end
+
+        local function loadCatalogEmote(humanoid, animator, id)
+            local desc = humanoid:FindFirstChildOfClass("HumanoidDescription")
+            if not desc then return nil end
+            local emoteName = "__animPlayer"
+            local captured
+            local conn = animator.AnimationPlayed:Connect(function(t) captured = t end)
+            local ok = pcall(function()
+                pcall(desc.RemoveEmote, desc, emoteName)
+                desc:AddEmote(emoteName, tonumber(id))
+                humanoid:PlayEmote(emoteName)
+            end)
+            local timeout = os.clock() + 2
+            while ok and not captured and os.clock() < timeout do
+                RunService.Heartbeat:Wait()
+            end
+            conn:Disconnect()
+            return captured
+        end
+
+        local function play()
+            if animationchangeron ~= true then return end
+
+            local mode = animationchangermode or "Spinning"
+            state.PlayKey = currentKey()
+
+            if not Player.Character then return end
+            local char = Player.Character
+            local hum  = char:FindFirstChildOfClass("Humanoid")
+            if not hum then return end
+            local animator = hum:FindFirstChildOfClass("Animator")
+            if not animator then return end
+
+            local id, isCatalog = resolveId(mode)
+            if not id or id == "" then
+                stopAnimation()
+                return
+            end
+
+            stopAnimation()
+            state.ReplayToken = state.ReplayToken + 1
+            local token = state.ReplayToken
+            local track, animation
+
+            if isCatalog then
+                track = loadCatalogEmote(hum, animator, id)
+            else
+                animation = Instance.new("Animation")
+                animation.AnimationId = "rbxassetid://" .. id
+                local ok
+                ok, track = pcall(animator.LoadAnimation, animator, animation)
+                if not ok then track = nil end
+            end
+
+            if not track then
+                if animation then animation:Destroy() end
+                return
+            end
+
+            state.CurrentAnimation = animation
+            state.CurrentTrack     = track
+            state.CurrentHumanoid  = hum
+            state.CurrentAnimator  = animator
+            state.LastReplay       = os.clock()
+
+            track.Priority = Enum.AnimationPriority.Action4
+            track.Looped   = true
+            track:Play(0.1, 1, animationchangerSpeed or 1)
+
+            task.spawn(function()
+                while token == state.ReplayToken
+                    and state.CurrentTrack == track
+                    and animationchangeron == true do
+                    local length = track.Length
+                    local startP = math.clamp((animationchangerStart or 0) / 100, 0, 0.99)
+                    local endP   = math.clamp((animationchangerEnd or 100) / 100, startP + 0.01, 1)
+                    if length > 0 then
+                        local startT = length * startP
+                        local endT   = length * endP
+                        if track.TimePosition < startT or track.TimePosition >= endT then
+                            track.TimePosition = startT
+                        end
+                    end
+                    if not track.IsPlaying then
+                        track:Play(0.05, 1, animationchangerSpeed or 1)
+                    end
+                    track:AdjustSpeed(animationchangerSpeed or 1)
+                    track:AdjustWeight(1, 0)
+                    RunService.Heartbeat:Wait()
+                end
+            end)
+        end
+
+        state.Conn = RunService.Heartbeat:Connect(function()
+            if animationchangeron ~= true then
+                if state.CurrentTrack then stopAnimation() end
+                return
+            end
+
+            local wantedKey = currentKey()
+            if state.PlayKey ~= wantedKey then
+                state.PlayKey = wantedKey
+                task.spawn(play)
+                return
+            end
+
+            if os.clock() - state.LastReplay < 1 then return end
+
+            local char = Player.Character
+            local hum  = char and char:FindFirstChildOfClass("Humanoid")
+            local an   = hum and hum:FindFirstChildOfClass("Animator")
+            local valid = false
+            if state.CurrentTrack then
+                valid = pcall(function() return state.CurrentTrack.IsPlaying end)
+            end
+
+            if hum and an and (
+                hum ~= state.CurrentHumanoid
+                or an ~= state.CurrentAnimator
+                or not state.CurrentTrack
+                or not valid
+            ) then
+                state.LastReplay = os.clock()
+                task.spawn(play)
+            end
+        end)
+
+        state.CharacterConn = Player.CharacterAdded:Connect(function()
+            state.CurrentTrack    = nil
+            state.CurrentAnimation = nil
+            state.CurrentHumanoid = nil
+            state.CurrentAnimator = nil
+            state.PlayKey         = nil
+            if animationchangeron == true then
+                task.wait(0.5)
+                if animationchangeron == true then play() end
+            end
+        end)
+
+        state.RemovingConn = Player.CharacterRemoving:Connect(function()
+            stopAnimation()
+        end)
+
+        return {
+            Play  = play,
+            Stop  = stopAnimation,
+            Clean = function()
+                if state.Conn          then state.Conn:Disconnect();          state.Conn = nil end
+                if state.CharacterConn then state.CharacterConn:Disconnect(); state.CharacterConn = nil end
+                if state.RemovingConn  then state.RemovingConn:Disconnect();  state.RemovingConn = nil end
+                stopAnimation()
+            end,
+        }
+    end)()
+
+    getgenv().__AnimPlayerClean = AnimPlayer.Clean
+
+            local target = nil
+            undergroundtimer = 0
+            currentPart = nil
+
+            task.spawn(function()
+                clearedAllBefore = false
+                
+                while true do
+                    task.wait(0.2)
+                    
+                    if chamson == true then
+                        clearedAllBefore = false
+                        
+                        for _, player in ipairs(Players:GetPlayers()) do
+                            if player == Player then continue end
+                            
+                            local character = player.Character
+                            if not character or not character.Parent then continue end
+                            
+                            isTeammate = false
+                            if Player.Team and player.Team and Player.Team == player.Team and not Player.Neutral then
+                                isTeammate = true
+                            end
+                            
+                            myAttr = Player:GetAttribute("TeamID") or Player:GetAttribute("Team")
+                            enemyAttr = player:GetAttribute("TeamID") or player:GetAttribute("Team")
+                            if myAttr and enemyAttr and myAttr == enemyAttr then
+                                isTeammate = true
+                            end
+
+                            myTeamObj = Player:FindFirstChild("TeamID") or Player:FindFirstChild("Team")
+                            enemyTeamObj = player:FindFirstChild("TeamID") or player:FindFirstChild("Team")
+                            if myTeamObj and enemyTeamObj and myTeamObj.Value == enemyTeamObj.Value then
+                                isTeammate = true
+                            end
+                            
+                            if isTeammate then
+                                teamHighlight = character:FindFirstChild("__strawCham")
+                                if teamHighlight then pcall(function() teamHighlight:Destroy() end) end
+                                continue
+                            end
+
+                            plrhumanoid = character:FindFirstChildOfClass("Humanoid")
+                            if plrhumanoid and plrhumanoid.Health > 0 then
+                                existingHighlight = character:FindFirstChild("__strawCham")
+                                selectedColor = Options and Options.ChamsColor and Options.ChamsColor.Value or COLOR_BLUE_FALLBACK
+                                
+                                if not existingHighlight then
+                                    oldHighlight = character:FindFirstChildOfClass("Highlight")
+                                    if oldHighlight and oldHighlight.Name ~= "__strawCham" then
+                                        pcall(function() oldHighlight:Destroy() end)
+                                    end
+                                    
+                                    pcall(function()
+                                        highlight = Instance.new("Highlight")
+                                        highlight.Name = "__strawCham"
+                                        highlight.FillColor = selectedColor
+                                        highlight.FillTransparency = 0.5
+                                        highlight.OutlineColor = COLOR_BLACK
+                                        highlight.OutlineTransparency = 0
+                                        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                                        highlight.Parent = character
+                                    end)
+                                else
+                                    if existingHighlight.FillColor ~= selectedColor then
+                                        pcall(function() existingHighlight.FillColor = selectedColor end)
+                                    end
+                                end
+                            else
+                                deadHighlight = character:FindFirstChild("__strawCham")
+                                if deadHighlight then pcall(function() deadHighlight:Destroy() end) end
+                            end
+                        end
+                    elseif not clearedAllBefore then
+                        clearedAllBefore = true
+                        for _, player in ipairs(Players:GetPlayers()) do
+                            if player.Character then
+                                activeHighlight = player.Character:FindFirstChild("__strawCham")
+                                if activeHighlight then pcall(function() activeHighlight:Destroy() end) end
+                            end
+                        end
+                    end
+                end
+            end)
+
+
+
+
+
+
+                            --only skidded part sry :(
+
+
+ local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local localPlayer = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+aimbotTargetPlayer = nil
+aimbotLastTargetPos = nil
+aimbotReactionDeadline = 0
+
+local function isLobbyVisible()
+    local ok, res = pcall(function()
+        return localPlayer.PlayerGui.MainGui.MainFrame.Lobby.Currency.Visible == true
+    end)
+    return ok and res
+end
+
+local function getFovCenter()
+    if silentfovposition == "mouse" then
+        return UserInputService:GetMouseLocation()
+    end
+    return camera.ViewportSize / 2
+end
+
+local function resolveTargetPart(char)
+    local partName = silenttargetpart or "Head"
+    if partName == "Random" then
+        if math.random(0, 100) <= (silenthitchance or 100) then
+            return char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+        end
+        return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
+    end
+    return char:FindFirstChild(partName) or char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+end
+
+local function targetVisible(char)
+    if not wallCheckSilent then return true end
+    local root = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+    local head = char and char:FindFirstChild("Head")
+    if not root or not head then return false end
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = { localPlayer.Character, char }
+    local result = workspace:Raycast(root.Position, (head.Position - root.Position), params)
+    return result == nil
+end
+
+local function getClosestPlayerToMouse()
+    local closestPlayer = nil
+    local shortestDistance = math.huge
+    local mousePosition = getFovCenter()
+    local fovRadius = ignoresilentfov and math.huge or (silentaimonfov or 200)
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= localPlayer and player.Character then
+            local hum = player.Character:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local part = resolveTargetPart(player.Character)
+                if part then
+                    local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
+                    if onScreen and screenPos.Z > 0 then
+                        local distance = (Vector2.new(screenPos.X, screenPos.Y) - mousePosition).Magnitude
+                        if distance < fovRadius and distance < shortestDistance then
+                            if targetVisible(player.Character) then
+                                closestPlayer = player
+                                shortestDistance = distance
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return closestPlayer
+end
+
+local function lockCameraToHead()
+    if aimbotTargetPlayer and aimbotTargetPlayer.Character then
+        local part = resolveTargetPart(aimbotTargetPlayer.Character)
+        if part then
+            local screenPos = camera:WorldToViewportPoint(part.Position)
+            if screenPos.Z > 0 then
+                if aimbotLastTargetPos == nil then
+                    aimbotReactionDeadline = os.clock() + ((silentreactiontime or 0) / 1000)
+                end
+                aimbotLastTargetPos = part.Position
+                if os.clock() >= aimbotReactionDeadline then
+                    local camPos = camera.CFrame.Position
+                    camera.CFrame = CFrame.new(camPos, part.Position)
+                end
+            end
+        end
+    end
+end
+
+RunService.Heartbeat:Connect(function(dt)
+    if not silentaimon then
+        aimbotTargetPlayer = nil
+        aimbotLastTargetPos = nil
+        return
+    end
+    if isLobbyVisible() then return end
+    if silentdisableonflash and (flashon or flashActive) then
+        aimbotTargetPlayer = nil
+        aimbotLastTargetPos = nil
+        return
+    end
+
+    local previousTarget = aimbotTargetPlayer
+    aimbotTargetPlayer = getClosestPlayerToMouse()
+
+    if aimbotTargetPlayer ~= previousTarget then
+        aimbotLastTargetPos = nil
+    end
+
+    if aimbotTargetPlayer then
+        if silentlimitdistance then
+            local root = aimbotTargetPlayer.Character and aimbotTargetPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local myRoot = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if root and myRoot and (root.Position - myRoot.Position).Magnitude > (silentmaxdistance or 250) then
+                aimbotTargetPlayer = nil
+                aimbotLastTargetPos = nil
+                return
+            end
+        end
+        lockCameraToHead()
+    end
+end)
+
+                        --not skidded
+
+
+
+                        triggertarget = false
+
+
+
+
+
+
+
+
+
+
+
+                            lockedPosition = nil
+                            lastVoidUpdate = 0  
+                            VOID_REFRESH_RATE = 0.5
+                            currentOOB = nil
+                            oobScanTimer = 0 
+                            lastTargetUpdate = 0  
+
+
+                            spinAngle = 0
+
+
+
+
+
+        function InLobbyCheck()
+
+            if not humanoidRootPart or math.abs(humanoidRootPart.Position.Y) > 5000 then
+                return true
+            end
+
+            straw_gui = Player:FindFirstChild("PlayerGui")
+            main = straw_gui and straw_gui:FindFirstChild("MainGui")
+            if not main then return false end
+
+            straw_frame = main:FindFirstChild("MainFrame")
+            lobby = straw_frame and straw_frame:FindFirstChild("Lobby")
+            currency = lobby and lobby:FindFirstChild("Currency")
+            if currency and currency.Visible then 
+                return true 
+            end
+
+            matchHUD = main:FindFirstChild("MatchHUD")
+            roundStatus = matchHUD and matchHUD:FindFirstChild("RoundStatus")
+            roundLabel = roundStatus and roundStatus:FindFirstChild("StatusLabel")
+            
+            if roundLabel then
+                text = roundLabel.Text:lower()
+                
+                if text:find("waiting") or text:find("intermission") or text:find("starting") or text:find("ready") then
+                    return true
+                end
+            end
+
+            return false
+        end
+
+
+
+
+
+
+
+
+
+
+                    itemInfo = function(item)
+                        return rawget(item, 'Info')
+                    end
+
+                    itemObjectId = function(item)
+                        data = rawget(item, 'Data')
+                        return data and rawget(data, 'ObjectID') or nil
+                    end
+
+                    itemType = function(item)
+                        info = itemInfo(item)
+                        return info and rawget(info, 'Type') or nil
+                    end
+
+                    fireMeleeAttack = function(objectId, aim1, aim2, hitboxHead, AIM_EXTRA)
+                        inner = { 
+                            ['\0'] = aim1, 
+                            ['\1'] = aim2, 
+                            ['\2'] = hitboxHead, 
+                            ['\3'] = AIM_EXTRA 
+                        }
+                        payload = { ['\1'] = inner }
+                        
+                        ReplicatedStorage.Remotes.Replication.Fighter.UseItem:FireServer(
+                            objectId,
+                            EnumLibraryModule:ToEnum("StartAiming"),
+                            payload,
+                            nil
+                        )
+                    end
+
+                    fireGun = function(objectId, isRaycast, aim1, aim2, hitboxHead, extra)
+                        inner = { ['\0'] = aim1, ['\1'] = aim2, ['\2'] = hitboxHead, ['\3'] = extra }
+                        local payload
+                        if isRaycast then
+                            payload = { ['\1'] = inner, ['\2'] = true }
+                        else
+                            payload = { ['\1'] = inner }
+                        end
+                        
+                        ReplicatedStorage.Remotes.Replication.Fighter.UseItem:FireServer(
+                            objectId,
+                            EnumLibraryModule:ToEnum("StartShooting"),
+                            payload,
+                            nil
+                        )
+                    end
+
+                    itemIsRaycast = function(item)
+                        info = itemInfo(item)
+                        return info and rawget(info, 'IsRaycast') == true
+                    end
+
+                    itemName = function(item)
+                        return rawget(item, 'Name') or rawget(item, 'ItemName')
+                    end
+
+                    itemAmmo = function(item)
+                        data = rawget(item, 'Data')
+                        ammo = data and rawget(data, 'Ammo')
+                        return type(ammo) == 'number' and ammo or 0
+                    end
+
+                    itemAmmoReserve = function(item)
+                        data = rawget(item, 'Data')
+                        reserve = data and rawget(data, 'AmmoReserve')
+                        if type(reserve) ~= 'number' then
+                            return math.huge
+                        end
+                        return reserve
+                    end
+
+                    itemIsReloading = function(item)
+                        now = tick()
+                        cooldown = rawget(item, '_reload_cooldown')
+                        if type(cooldown) == 'number' and now < cooldown then
+                            return true
+                        end
+                        noAmmoCooldown = rawget(item, '_shoot_cooldown_no_ammo')
+                        return type(noAmmoCooldown) == 'number' and now < noAmmoCooldown
+                    end
+
+                    itemIsMagFull = function(item)
+                        info = itemInfo(item)
+                        maxAmmo = info and rawget(info, 'MaxAmmo')
+                        return type(maxAmmo) == 'number' and maxAmmo <= itemAmmo(item)
+                    end
+
+                    fireReload = function(objectId)
+                        if not ReplicatedStorage or not EnumLibraryModule then return end
+
+                        ReplicatedStorage.Remotes.Replication.Fighter.UseItem:FireServer(
+                            objectId,
+                            EnumLibraryModule:ToEnum("StartReloading") or "StartReloading",
+                            { 
+                                ['\1'] = EnumLibraryModule:ToEnum("Reload") or "Reload", 
+                                ['\2'] = EnumLibraryModule:ToEnum("Reload") or "Reload" 
+                            },
+                            nil
+                        )
+
+                        task.spawn(function()
+                            task.wait(0.05) 
+                            ReplicatedStorage.Remotes.Replication.Fighter.UseItem:FireServer(
+                                objectId,
+                                EnumLibraryModule:ToEnum("CompleteReload") or "CompleteReload",
+                                { 
+                                    ['\1'] = EnumLibraryModule:ToEnum("Reload") or "Reload"
+                                },
+                                nil
+                            )
+                        end)
+                    end
+
+
+
+
+
+                    itemIsEquipped = function(item)
+                        return rawget(item, 'IsEquipped')
+                    end
+
+                    equipItem = function(item, index)
+                        if itemIsEquipped(item) then
+                            return
+                        end
+                        clientFighter = rawget(item, 'ClientFighter')
+                        if clientFighter and index and type(clientFighter.EquipItem) == 'function' then
+                            pcall(function() clientFighter:EquipItem(index) end)
+                        end
+                    end 
+
+                    reloadItem = function(item)
+                        objId = itemObjectId(item)
+                        if itemIsReloading(item) or itemAmmoReserve(item) <= 0 or itemIsMagFull(item) then
+                            return
+                        end
+                        fireReload(objId)
+                    end
+
+                    savedPosition = nil
+
+
+
+voidspamtime   = 1
+                attacktime     = 0.1
+                timerattack    = voidspamtime + attacktime
+                cointtimeattack = 0
+                savedPosition  = nil
+                lastFire       = 0
+                voidrng        = Random.new()
+                cointtimeattack2 = 0
+                voidspamtime2 = 2
+                attacktime2     = 2
+                timerattack2    = voidspamtime2 + attacktime2
+
+                ATTACK_POS = Vector3.new(9999999, 9999999, 9999999)
+                ATTACK_POSV2 = Vector3.new(10000, 10000, 10000)
+
+                orbitAngle = 0
+
+                function calculateOrbit(targetCFrame, radius, speed, heightOffset, dt)
+                    deltaTime = dt or 0.016
+                    orbitAngle = (orbitAngle + (speed * deltaTime)) % (math.pi * 2)
+                    
+                    offsetX = math.cos(orbitAngle) * radius
+                    offsetZ = math.sin(orbitAngle) * radius
+                    relativeOffset = Vector3.new(offsetX, heightOffset, offsetZ)
+                    
+                    return CFrame.new(targetCFrame.Position + relativeOffset)
+                end
+
+
+
+
+                counterReloading = false
+                counterLastShootFire = 0
+                counterAimbotHooks = {}
+                lastCounterFire = 0
+                isReloading = false
+                COUNTER_FIRE_INTERVAL = 0.001
+                COUNTER_BURST = 3
+
+
+                screenGui = Instance.new("ScreenGui")
+                screenGui.Name = "CounterTextGui"
+                screenGui.ResetOnSpawn = false
+                screenGui.IgnoreGuiInset = true
+                screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+                screenGui.Parent = Player:WaitForChild("PlayerGui")
+
+                counterLabel = Instance.new("TextLabel")
+                counterLabel.Name = "CounterText"
+                counterLabel.AnchorPoint = Vector2.new(0.5, 0)
+                counterLabel.Position = UDim2.new(0.5, 0, 0, 85)
+                counterLabel.Size = UDim2.new(0, 360, 0, 32)
+                counterLabel.BackgroundTransparency = 1
+                counterLabel.Font = Enum.Font.GothamBold
+                counterLabel.TextSize = 20
+                counterLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+                counterLabel.TextStrokeTransparency = 0
+                counterLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+                counterLabel.TextXAlignment = Enum.TextXAlignment.Center
+                counterLabel.TextYAlignment = Enum.TextYAlignment.Center
+                counterLabel.Text = ""
+                counterLabel.Visible = false
+                counterLabel.Parent = screenGui
+
+    local slots = {
+        Primary = 1,
+        Secondary = 2,
+        Melee = 3,
+    }
+
+    local function getSlotNumber()
+        local key = CounterWeaponSlot or "Melee"
+        return slots[key] or 1
+    end
+
+
+
+    local function getCurrentSlot(lf)
+        if not lf or not lf.EquippedItem or not lf.Items then return nil end
+        local curUid
+        pcall(function() curUid = lf.EquippedItem:Get("ObjectID") end)
+        if not curUid then return nil end
+        for i = 1, 3 do
+            local it = lf.Items[i] or lf.Items[tostring(i)]
+            if it then
+                local itUid
+                pcall(function() itUid = it:Get("ObjectID") end)
+                if itUid == curUid then return i end
+            end
+        end
+        return nil
+    end
+
+    task.spawn(function()
+        while true do
+            if counteron and not rageboton then
+                local lf = FighterController and FighterController.LocalFighter
+                if lf then
+                    local want = getSlotNumber()
+                    local cur = getCurrentSlot(lf)
+                    if cur ~= want then
+                        pcall(function()
+                            lf:EquipItem(want)
+                        end)
+                    end
+                end
+            end
+            task.wait(0.1)
+        end
+    end)
+
+            _ct, _cc = 0, nil
+            function getClosestThrottled()
+                now = tick()
+                if now - _ct >= 0.03 then
+                    _ct = now
+                    _cc = GetClosestPlayer()
+                end
+                return _cc
+            end
+
+            
+            function doCounter(dt)
+        dt = math.min(dt or 0, 0.1)
+
+        if rageboton then return end
+    
+
+        local lplr = game:GetService("Players").LocalPlayer
+        local character = lplr and lplr.Character
+        local humanoidRootPart = character and character:FindFirstChild("HumanoidRootPart")
+
+        if not counteron or not humanoidRootPart then
+            getgenv()._counterSavedChar = nil
+            getgenv()._counterRbCycle = nil
+
+            savedPosition = nil
+            if counterLabel then counterLabel.Visible = false end
+            return
+        end
+
+        local _repS = ReplicatedStorage or game:GetService("ReplicatedStorage")
+
+        local _util = UtilityModule
+        if not _util then
+            local ok, mod = pcall(require, _repS.Modules.Utility)
+            if ok then _util = mod end
+        end
+        local _enum = EnumLibraryModule
+        if not _enum then
+            local ok, mod = pcall(require, _repS.Modules.EnumLibrary)
+            if ok then _enum = mod end
+        end
+        if not _util or not _enum then return end
+
+        local _fc = FighterController
+        if not _fc then
+            local ps = lplr:FindFirstChild("PlayerScripts")
+            local ctrl = ps and ps:FindFirstChild("Controllers")
+            local fcMod = ctrl and ctrl:FindFirstChild("FighterController")
+            if fcMod then
+                local ok, mod = pcall(require, fcMod)
+                if ok then _fc = mod end
+            end
+            if _fc then FighterController = _fc end
+        end
+        if not _fc then return end
+
+        local _remotes = _repS:FindFirstChild("Remotes")
+        local _replication = _remotes and _remotes:FindFirstChild("Replication")
+        local _fighterRemote = _replication and _replication:FindFirstChild("Fighter")
+        local _useItem = _fighterRemote and _fighterRemote:FindFirstChild("UseItem")
+        if not _useItem then return end
+
+        local _startShooting = _enum:ToEnum("StartShooting")
+        if not _startShooting then return end
+
+        if not getgenv()._counterSavedChar or getgenv()._counterSavedChar ~= character then
+            getgenv()._counterSavedChar = character
+            getgenv()._counterRbCycle = nil
+            savedPosition = nil
+        end
+
+        local currentTarget = getClosestThrottled()
+        local targetPlayer, targetRoot, targetHead, targetHumanoid
+        if currentTarget and currentTarget.Parent then
+            local targetChar
+            if typeof(currentTarget) == "Instance" and currentTarget:IsA("Player") then
+                targetPlayer = currentTarget
+                targetChar = currentTarget.Character
+            else
+                targetChar = currentTarget.Parent
+                targetPlayer = game:GetService("Players"):GetPlayerFromCharacter(targetChar)
+            end
+            if targetChar then
+                targetRoot     = targetChar:FindFirstChild("HumanoidRootPart")
+                targetHead     = targetChar:FindFirstChild("Head")
+                targetHumanoid = targetChar:FindFirstChildOfClass("Humanoid")
+            end
+        end
+
+        local enemyDead = not (
+            targetRoot ~= nil and targetHead ~= nil and targetHumanoid ~= nil
+            and targetHumanoid.Health > 0
+        )
+
+        local Fighter = _fc.LocalFighter or _fc.Fighter
+
+        local inMatch = false
+        if Fighter then
+            local okE, ent = pcall(function() return rawget(Fighter, "Entity") end)
+            if okE and ent ~= nil then inMatch = true end
+
+            local function flagTrue(key)
+                local ok, v = pcall(function() return Fighter:Get(key) end)
+                if ok and v == true then return true end
+                local data = rawget(Fighter, "Data")
+                if type(data) == "table" and rawget(data, key) == true then return true end
+                local inner = rawget(Fighter, "Inner")
+                if type(inner) == "table" then
+                    local ok2, v2 = pcall(function() return inner:Get(key) end)
+                    if ok2 and v2 == true then return true end
+                end
+                return false
+            end
+
+            if not inMatch then
+                if flagTrue("IsInDuel") or flagTrue("IsInShootingRange") then
+                    inMatch = true
+                end
+            end
+        end
+
+        if currentTarget then inMatch = true end
+
+        if not getgenv()._counterLastTargetAt then getgenv()._counterLastTargetAt = 0 end
+        if currentTarget then getgenv()._counterLastTargetAt = os.clock() end
+        if not inMatch and (os.clock() - (getgenv()._counterLastTargetAt or 0)) < 60 then
+            inMatch = true
+        end
+
+        if not inMatch then
+            getgenv()._counterRbCycle = nil
+            if savedPosition and humanoidRootPart then
+                pcall(function() humanoidRootPart.CFrame = savedPosition end)
+            end
+            savedPosition = nil
+            if counterLabel then
+                counterLabel.Visible = true
+                counterLabel.Text = "counter | idle in lobby"
+                counterLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+            end
+            return
+        end
+
+        if not savedPosition then
+            savedPosition = humanoidRootPart.CFrame
+        end
+
+        if counterLabel then counterLabel.Visible = countertext == true end
+
+        local timerattack  = (voidspamtime  or 1) + (attacktime  or 0.1)
+        local timerattack2 = (voidspamtime2 or 2) + (attacktime2 or 2)
+        if timerattack  <= 0 then timerattack  = 0.01 end
+        if timerattack2 <= 0 then timerattack2 = 0.01 end
+
+        lastCounterFire = lastCounterFire or 0
+
+        oobScanTimer = (oobScanTimer or 0) + dt
+        if oobScanTimer >= (SCAN_COOLDOWN or 0.5) or not cachedOOBPart or not cachedOOBPart.Parent then
+            oobScanTimer = 0
+            if type(GetOOBPartBelow) == "function" then
+                local scannedPart = GetOOBPartBelow()
+                if scannedPart and scannedPart.Parent then
+                    cachedOOBPart = scannedPart
+                    currentOOB    = scannedPart
+                end
+            end
+        end
+        local currentOOB = cachedOOBPart
+
+        cointtimeattack  = ((cointtimeattack  or 0) + dt) % timerattack
+        cointtimeattack2 = ((cointtimeattack2 or 0) + dt) % timerattack2
+
+        local currentmode = countermode
+        local isVoidMode  = (currentmode == "Void" or currentmode == "Void V2")
+        local isRageMode  = (currentmode == "Ragebot")
+
+        local inVoidPhase   = enemyDead or (isVoidMode and (cointtimeattack < voidspamtime))
+        local inAttackPhase = (not enemyDead) and isVoidMode and (cointtimeattack >= voidspamtime)
+
+        local rbShouldVoid = false
+        local rbCycle = nil
+        if isRageMode then
+            rbCycle = getgenv()._counterRbCycle
+            if not rbCycle or rbCycle.target ~= targetRoot then
+                rbCycle = { target = targetRoot, shots = 0, misses = 0, hits = 0 }
+                getgenv()._counterRbCycle = rbCycle
+            end
+            if enemyDead then
+                rbCycle.shots = 0; rbCycle.misses = 0; rbCycle.hits = 0
+            else
+                local shootAttempts = math.max(1, tonumber(getgenv().ShootAttempts) or 10)
+                local missStreak    = math.max(1, tonumber(getgenv().MissStreakVoid) or 6)
+                if rbCycle.shots >= shootAttempts or rbCycle.misses >= missStreak then
+                    rbShouldVoid = true
+                    rbCycle.shots = 0; rbCycle.misses = 0; rbCycle.hits = 0
+                end
+            end
+        end
+
+        local hpLeadOK = false
+        if Voidsafe == true and not enemyDead then
+            local myHum = character and character:FindFirstChildOfClass("Humanoid")
+            if myHum and myHum.Health > 0 and targetHumanoid and targetHumanoid.Health > 0 then
+                local threshold = math.max(0, tonumber(voidsavediffrencehp) or 25)
+                if (myHum.Health - targetHumanoid.Health) >= threshold then
+                    hpLeadOK = true
+                end
+            end
+        end
+
+        if counterLabel then
+            counterLabel.Text = "counter | " .. tostring(currentmode)
+            if enemyDead or inVoidPhase or rbShouldVoid or hpLeadOK then
+                counterLabel.TextColor3 = Color3.fromRGB(120, 200, 255)
+            elseif inAttackPhase then
+                counterLabel.TextColor3 = Color3.fromRGB(255, 90, 90)
+            else
+                counterLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+            end
+        end
+
+local targetCFrame
+local ueNakedTeleport = false
+local realCF = humanoidRootPart.CFrame
+
+local SOLIX_DISTANCE     = 2.6
+local SOLIX_SIDE_OFFSET  = 1.9
+local SOLIX_LIFT_SCALE   = 0.35
+local SOLIX_MAX_RANGE    = 300
+local UE_MAX_LIFT        = 180
+
+if currentmode == "Underground" then
+	local microJitter = Vector3.new((math.random() - 0.5) * 3.5, 0, 0)
+	targetCFrame = (savedPosition * CFrame.new(microJitter)) * CFrame.new(0, -7, 0)
+elseif currentmode == "Translocate V1" and currentOOB then
+	local bottomSurfaceY = currentOOB.Position.Y - (currentOOB.Size.Y / 2)
+	targetCFrame = CFrame.new(
+		currentOOB.Position.X + math.random(-20, 20),
+		bottomSurfaceY - CounterTranslocatepotition,
+		currentOOB.Position.Z + math.random(-20, 20)
+	)
+elseif currentmode == "Translocate V2" and currentOOB then
+	local topSurfaceY = currentOOB.Position.Y + (currentOOB.Size.Y / 2)
+	targetCFrame = CFrame.new(
+		currentOOB.Position.X + math.random(-20, 20),
+		topSurfaceY + CounterTranslocatepotition,
+		currentOOB.Position.Z + math.random(-20, 20)
+	) * humanoidRootPart.CFrame.Rotation
+elseif currentmode == "Void" then
+	if inVoidPhase then
+		targetCFrame = CFrame.new(
+			voidrng:NextInteger(1000000000000, 9999999999999),
+			voidrng:NextInteger(1000000000000, 9999999999999),
+			voidrng:NextInteger(1000000000000, 9999999999999)
+		)
+	elseif inAttackPhase then
+		targetCFrame = CFrame.new(ATTACK_POS)
+	end
+elseif currentmode == "Void V2" then
+	if inVoidPhase then
+		targetCFrame = CFrame.new(
+			voidrng:NextInteger(100000000, 9999999),
+			voidrng:NextInteger(100000000, 9999999),
+			voidrng:NextInteger(100000000, 9999999)
+		)
+	elseif inAttackPhase then
+		targetCFrame = CFrame.new(ATTACK_POSV2)
+	end
+elseif currentmode == "Solix Counter" then
+	if targetRoot and targetHead and not enemyDead then
+		local now  = os.clock()
+		local dist = (targetRoot.Position - humanoidRootPart.Position).Magnitude
+
+		if dist <= SOLIX_MAX_RANGE then
+			solixNext = solixNext or 0
+			if now >= solixNext then
+				solixNext = now + math.max(0.03, tonumber(CounterCooldown) or 0.12)
+				solixSide = -(solixSide or 1)
+			end
+
+			local lift = (tonumber(CounterYDistance) or 0) * SOLIX_LIFT_SCALE
+			local spot = targetRoot.CFrame * CFrame.new(
+				(solixSide or 1) * SOLIX_SIDE_OFFSET,
+				lift,
+				SOLIX_DISTANCE
+			)
+			targetCFrame = CFrame.lookAt(spot.Position, targetHead.Position)
+		end
+	else
+		solixNext = 0
+	end
+
+elseif currentmode == "UE Counter" then
+local realCF = humanoidRootPart.CFrame
+local now = os.clock()
+
+if not ueLastRun or now - ueLastRun > 1 then
+	ueTargetY = realCF.Position.Y
+	ueNextStep = now
+end
+ueLastRun = now
+
+if now >= ueNextStep then
+	ueTargetY = ueTargetY + CounterYDistance
+	ueNextStep = now + CounterCooldown
+end
+
+targetCFrame = CFrame.new(
+	realCF.Position.X,
+	ueTargetY,
+	realCF.Position.Z
+) * realCF.Rotation
+ueNakedTeleport = true
+elseif currentmode == "Anti UE Counter" then
+    local realCF = humanoidRootPart.CFrame
+
+    targetRoot.CFrame = CFrame.new(
+        targetRoot.Position.X,
+        0, 
+        targetRoot.Position.Z
+    )
+    targetRoot.Velocity = Vector3.zero
+    targetRoot.RotVelocity = Vector3.zero
+
+    targetCFrame = CFrame.new(
+        targetRoot.Position.X,
+        targetRoot.Position.Y + 3,
+        targetRoot.Position.Z
+    ) * realCF.Rotation
+    UENakedTeleport = true
+end
+
+
+
+
+        if targetCFrame and humanoidRootPart and humanoidRootPart.Parent then
+	if ueNakedTeleport then
+		ueNakedTeleport = false
+		humanoidRootPart.CFrame = targetCFrame
+	else
+            local oldCF = humanoidRootPart.CFrame
+            local oldVel = humanoidRootPart.Velocity
+            local oldRotVel = humanoidRootPart.RotVelocity
+            humanoidRootPart.CFrame = targetCFrame
+            RunService:BindToRenderStep("__Strawrestore", 101, function()
+                if humanoidRootPart then
+                    humanoidRootPart.CFrame = oldCF
+                    humanoidRootPart.Velocity = oldVel
+                    humanoidRootPart.RotVelocity = oldRotVel
+                end
+                RunService:UnbindFromRenderStep("__Strawrestore")
+            end)
+        end
+    end
+
+        if hpLeadOK then return end
+        if isRageMode and rbShouldVoid then return end
+
+        if not _fc.LocalFighter then return end
+        local item = _fc.LocalFighter.EquippedItem
+        if not item then return end
+        local weaponUid = item:Get("ObjectID")
+        if not weaponUid then return end
+
+        if not targetRoot or not targetHead or not targetHumanoid then return end
+        if targetHumanoid.Health <= 0 then return end
+
+        if not appliedAimbotHooks[weaponUid] then
+            appliedAimbotHooks[weaponUid] = true
+            pcall(function()
+                if item.IsFullyAiming then
+                    item.IsFullyAiming = function() return true end
+                end
+            end)
+        end
+
+        pcall(function() _fc.LocalFighter._replication_stopped = false end)
+        pcall(function()
+            rawset(item, "_shoot_cooldown", -1)
+            rawset(item, "_reload_cooldown", 0)
+            rawset(item, "_shoot_cooldown_no_ammo", 0)
+            if rawget(item, "State") == "Reloading" then rawset(item, "State", "Idle") end
+        end)
+
+        local fireRate = 0.0005
+        pcall(function()
+            if getgenv().Config and getgenv().Config.FireRate then
+                fireRate = getgenv().Config.FireRate
+            end
+        end)
+
+        if tick() - lastCounterFire < fireRate then return end
+        lastCounterFire = tick()
+
+        local originPos = (targetCFrame and targetCFrame.Position) or realCF.Position
+        local targetPos = targetHead.Position
+        local aimCF     = CFrame.lookAt(originPos, targetPos)
+        local targetCF  = targetHead.CFrame
+        local randomOffset = Vector3.new(
+            (math.random() - 0.5) * 0.1,
+            (math.random() - 0.5) * 0.1,
+            (math.random() - 0.5) * 0.1
+        )
+        local aimedPos = targetPos + randomOffset
+        local objSpaceHeadOffset = targetHead.CFrame:ToObjectSpace(CFrame.new(aimedPos))
+
+        local cameradata = {}
+        cameradata[utf8.char(1)] = {
+            [utf8.char(0)] = _util:EncodeCFrame(aimCF),
+            [utf8.char(1)] = _util:EncodeCFrame(targetCF),
+            [utf8.char(2)] = targetHead,
+            [utf8.char(3)] = _util:EncodeCFrame(objSpaceHeadOffset)
+        }
+
+        pcall(function()
+            _useItem:FireServer(weaponUid, _startShooting, cameradata, nil)
+        end)
+
+        if isRageMode and rbCycle and not enemyDead and targetHumanoid then
+            rbCycle.shots = rbCycle.shots + 1
+            local healthBefore = targetHumanoid.Health
+            task.delay(0.05, function()
+                local c = getgenv()._counterRbCycle
+                if not c then return end
+                if not targetHumanoid or not targetHumanoid.Parent then return end
+                if targetHumanoid.Health < healthBefore - 0.5 then
+                    c.hits = c.hits + 1
+                    c.misses = 0
+                else
+                    c.misses = c.misses + 1
+                end
+            end)
+        end
+    end
+
+
+                local slots = {
+        Primary = 1,
+        Secondary = 2,
+        Melee = 3,
+        Knife = 3,
+    }
+
+    local function getSlotNumber()
+        local key = ragebotWeaponSlot or "Primary"
+        return slots[key] or 1
+    end
+
+
+
+    local function getCurrentSlot(lf)
+        if not lf or not lf.EquippedItem or not lf.Items then return nil end
+        local curUid
+        pcall(function() curUid = lf.EquippedItem:Get("ObjectID") end)
+        if not curUid then return nil end
+        for i = 1, 3 do
+            local it = lf.Items[i] or lf.Items[tostring(i)]
+            if it then
+                local itUid
+                pcall(function() itUid = it:Get("ObjectID") end)
+                if itUid == curUid then return i end
+            end
+        end
+        return nil
+    end
+
+    task.spawn(function()
+        while true do
+            if rageboton then
+                local lf = FighterController and FighterController.LocalFighter
+                if lf then
+                    local want = getSlotNumber()
+                    local cur = getCurrentSlot(lf)
+                    if cur ~= want then
+                        pcall(function()
+                            lf:EquipItem(want)
+                        end)
+                    end
+                end
+            end
+            task.wait(0.1)
+        end
+    end)
+
+    local function safeGenv()
+    return (getgenv and getgenv()) or _G or shared or {}
+end
+
+local Players           = game:GetService("Players")
+local RunService        = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui           = game:GetService("CoreGui")
+
+local genv, tick_ = getgenv, tick
+local clock, rnd, clamp = os.clock, math.random, math.clamp
+local min, max, floor = math.min, math.max, math.floor
+local format, lower, sfind = string.format, string.lower, string.find
+local setthreadidentity, getthreadidentity = setthreadidentity, getthreadidentity
+
+local lplr = Players.LocalPlayer
+
+local RB_LIVE_STATES = {
+    Playing = true, InProgress = true, Live = true, Round = true,
+    Active = true, Started = true, Duel = true, Fighting = true,
+}
+local RB_DEAD_STATES = {
+    Intermission = true, Lobby = true, Waiting = true, WaitingForPlayers = true,
+    Ended = true, Results = true, Countdown = true, PostGame = true,
+    Loading = true, Spectating = true,
+}
+local STATE_ATTRS = { "GameState", "RoundState", "MatchState", "MatchPhase", "Phase" }
+
+local function noop() end
+
+local function voidCF()
+    return CFrame.new(math.random(2e40, 2e50), math.random(2e40, 2e50), math.random(2e40, 2e50))
+end
+
+local function resolveTarget(t)
+    if not t then return nil, nil end
+
+    local okPart, isPart = pcall(t.IsA, t, "BasePart")
+    if okPart and isPart then
+        local okParent, parent = pcall(function() return t.Parent end)
+        return t, (okParent and parent) or nil
+    end
+
+    local okPlayer, isPlayer = pcall(t.IsA, t, "Player")
+    if okPlayer and isPlayer then
+        local okChar, char = pcall(function() return t.Character end)
+        if okChar then return nil, char end
+    end
+
+    return nil, nil
+end
+
+local restore = { hrp = nil, cf = nil, vel = nil, rot = nil }
+
+local function doRestore()
+    local hrp = restore.hrp
+    if not hrp then return end
+    restore.hrp = nil
+    if hrp.Parent then
+        hrp.CFrame = restore.cf
+        hrp.Velocity = restore.vel
+        hrp.RotVelocity = restore.rot
+    end
+end
+
+local function pushRestore(hrp, cf, vel, rot)
+    restore.hrp, restore.cf, restore.vel, restore.rot = hrp, cf, vel, rot
+end
+
+RunService:BindToRenderStep("__rbRestore", 101, doRestore)
+
+local hudGui, hudLabel, hudNextTry = nil, nil, 0
+
+local function clearHUD()
+    if hudLabel and hudLabel.Parent then pcall(function() hudLabel:Destroy() end) end
+    if hudGui and hudGui.Parent then pcall(function() hudGui:Destroy() end) end
+    hudGui, hudLabel, hudNextTry = nil, nil, 0
+end
+
+local function getHUD()
+    if ragebottext ~= true then
+        if hudLabel then clearHUD() end
+        return nil
+    end
+    if hudLabel and hudLabel.Parent then return hudLabel end
+
+    local now = tick_()
+    if now < hudNextTry then return nil end
+    hudNextTry = now + 0.5
+
+    local screen = (gethui and gethui()) or CoreGui
+    if not screen then return nil end
+
+    local prevId
+    if setthreadidentity then
+        pcall(function()
+            prevId = getthreadidentity()
+            setthreadidentity(7)
+        end)
+    end
+
+    local ok = pcall(function()
+        hudGui = screen:FindFirstChild("__strawBuiltInHUD")
+        if not hudGui then
+            hudGui = Instance.new("ScreenGui")
+            hudGui.Name = "__strawBuiltInHUD"
+            hudGui.ResetOnSpawn = false
+            hudGui.IgnoreGuiInset = true
+            local lbl = Instance.new("TextLabel")
+            lbl.Name = "Display"
+            lbl.Size = UDim2.new(0, 400, 0, 60)
+            lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+            lbl.Position = UDim2.new(0.5, 0, 0.5, 60)
+            lbl.BackgroundTransparency = 1
+            lbl.RichText = true
+            lbl.Font = Enum.Font.GothamBold
+            lbl.TextSize = 18
+            lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+            lbl.TextStrokeTransparency = 0.3
+            lbl.Text = ""
+            lbl.Parent = hudGui
+            hudGui.Parent = screen
+        end
+        hudLabel = hudGui:FindFirstChild("Display")
+    end)
+
+    if prevId and setthreadidentity then pcall(setthreadidentity, prevId) end
+    if not ok or not hudLabel then
+        hudGui, hudLabel = nil, nil
+        return nil
+    end
+    return hudLabel
+end
+
+local shotgunCache = { t = 0, v = false }
+
+local function isShotgunEquipped()
+    local now = tick_()
+    if now - shotgunCache.t < 0.25 then return shotgunCache.v end
+    shotgunCache.t = now
+
+    local v = false
+    local vms = workspace:FindFirstChild("ViewModels")
+    if vms then
+        local pname = lplr.Name
+        for _, m in ipairs(vms:GetChildren()) do
+            if m:IsA("Model") and sfind(m.Name, pname, 1, true) and sfind(m.Name, "Shotgun", 1, true) then
+                v = true
+                break
+            end
+        end
+    end
+    shotgunCache.v = v
+    return v
+end
+
+local rangeCache = { t = 0, v = false }
+
+local function isShootingRange()
+    local now = tick_()
+    if now - rangeCache.t < 1 then return rangeCache.v end
+    rangeCache.t = now
+
+    local v = false
+    for _, obj in ipairs({ workspace, lplr }) do
+        if obj then
+            if obj:GetAttribute("ShootingRange") == true then
+                v = true
+                break
+            end
+            for _, attr in ipairs({ "Mode", "Map", "MapName" }) do
+                local a = obj:GetAttribute(attr)
+                if type(a) == "string" then
+                    local t = lower(a):gsub("[%s_%-]", "")
+                    if sfind(t, "shootingrange", 1, true) or sfind(t, "firingrange", 1, true) then
+                        v = true
+                        break
+                    end
+                end
+            end
+            if v then break end
+        end
+    end
+    rangeCache.v = v
+    return v
+end
+
+local pingCache = { t = 0, v = 0.05 }
+
+local function getPing()
+    local now = tick_()
+    if now - pingCache.t < 1 then return pingCache.v end
+    pingCache.t = now
+    local p = 0.05
+    pcall(function()
+        local v = lplr:GetNetworkPing()
+        if type(v) == "number" and v > 0 then p = v end
+    end)
+    pingCache.v = p
+    return p
+end
+
+local function getWeaponClass(name)
+    local n = lower(name or "")
+    if sfind(n, "shotgun", 1, true) or sfind(n, "shorty", 1, true) or sfind(n, "pump", 1, true) then return "shotgun" end
+    if sfind(n, "crossbow", 1, true) then return "crossbow" end
+    if sfind(n, "sniper", 1, true) or sfind(n, "awp", 1, true) then return "sniper" end
+    if sfind(n, "knife", 1, true) or sfind(n, "dagger", 1, true) or sfind(n, "sword", 1, true) or sfind(n, "blade", 1, true) then return "knife" end
+    if sfind(n, "bow", 1, true) then return "bow" end
+    if sfind(n, "revolver", 1, true) or sfind(n, "deagle", 1, true) then return "pistol" end
+    return "rifle"
+end
+
+local function getJitterForClass(cfg, wclass)
+    if wclass == "shotgun" then return cfg.ShotgunJitter or 0.0003 end
+    if wclass == "sniper" then return cfg.SniperJitter or 0.0002 end
+    if wclass == "crossbow" then return cfg.CrossbowJitter or 0.0001 end
+    if wclass == "bow" then return cfg.SniperJitter or 0.0003 end
+    if wclass == "pistol" then return 0.0006 end
+    if wclass == "knife" then return 0.0002 end
+    return cfg.RifleJitter or 0.0008
+end
+
+local function cancelShellReload(item)
+    pcall(function()
+        if item.State == "Reloading" then item.State = "Idle" end
+        if item.IsReloading == true then item.IsReloading = false end
+        if item.Reloading == true then item.Reloading = false end
+        if type(item.CancelReload) == "function" then item:CancelReload() end
+        if type(item.StopReload) == "function" then item:StopReload() end
+        rawset(item, "State", "Idle")
+        rawset(item, "IsReloading", false)
+        rawset(item, "Reloading", false)
+        rawset(item, "_reload_cooldown", 0)
+        rawset(item, "_shell_reload_cooldown", 0)
+        rawset(item, "_reload_cancel_cooldown", 0)
+        rawset(item, "_reload_cancel_expiration", 0)
+        rawset(item, "_shoot_cooldown", -1)
+        rawset(item, "_shoot_cooldown_no_ammo", 0)
+    end)
+end
+
+local function prepShot(item, fighter)
+    pcall(function()
+        fighter._replication_stopped = false
+        rawset(item, "_shoot_cooldown", -1)
+        rawset(item, "_reload_cooldown", 0)
+        rawset(item, "_shoot_cooldown_no_ammo", 0)
+        if rawget(item, "State") == "Reloading" then rawset(item, "State", "Idle") end
+    end)
+end
+
+function doRagebot(dt)
+    dt = min(dt or 0, 0.1)
+
+    local g = genv()
+    local RB_CFG_VERSION = 89
+
+    if g._strawCfgV ~= RB_CFG_VERSION then
+        g.StrawCfg = g.StrawCfg or {}
+        local c = g.StrawCfg
+
+        c.VoidWindow          = c.VoidWindow         
+        c.AttackTime          = c.AttackTime         
+        c.VoidWindowJitter    = c.VoidWindowJitter    or 0.12
+        c.BackstabCooldown    = c.BackstabCooldown    or 1.25
+        c.BackstabDist        = c.BackstabDist        or 2.0
+        c.FireWhileVoid       = c.FireWhileVoid       or false
+        c.VoidChainMiss       = c.VoidChainMiss       ~= false
+        c.VoidKillshotHP      = c.VoidKillshotHP      or 30
+        c.VoidNoAmmo          = c.VoidNoAmmo          ~= false
+        c.AutoReload          = c.AutoReload          ~= false
+        c.ReloadRetryDelay    = c.ReloadRetryDelay    or 0.2
+        c.ReloadDelayAfterShot = c.ReloadDelayAfterShot or 0.5
+        c.ShellReloadRetry    = c.ShellReloadRetry    or 0.1
+        c.ShellReloadDelay    = c.ShellReloadDelay    or 0.05
+        c.StandoffDistance    = c.StandoffDistance    or 4.5
+        c.VoidSafeTimeout     = c.VoidSafeTimeout     or 0.2
+        c.AdaptiveSpread      = c.AdaptiveSpread      ~= false
+        c.SniperMode          = c.SniperMode          ~= false
+        c.SniperModeHP        = c.SniperModeHP        or 35
+        c.UseAccelPredict     = c.UseAccelPredict     ~= false
+        c.CloseRangeLessLead  = c.CloseRangeLessLead  ~= false
+        c.AntiAimBypass       = true
+        if c.ShootAttempts == nil then c.ShootAttempts = 10 end
+        if c.MissStreakVoid == nil then c.MissStreakVoid = 6 end
+        c.UseAngularLead      = c.UseAngularLead      ~= false
+        c.AngularLeadThresh   = c.AngularLeadThresh   or 0.2
+        c.AimJitter           = c.AimJitter           or 0.0005
+        c.BurstMin            = c.BurstMin            or 4
+        c.BurstMax            = c.BurstMax            or 7
+        c.BurstStagger        = c.BurstStagger        or 0.014
+        c.RifleJitter         = c.RifleJitter         or 0.0008
+        c.ShotgunJitter       = c.ShotgunJitter       or 0.0003
+        c.SniperJitter        = c.SniperJitter        or 0.0002
+        c.CrossbowJitter      = c.CrossbowJitter      or 0.0001
+        c.RetryMisses         = c.RetryMisses         or 2
+        c.SkipInvincible      = c.SkipInvincible      ~= false
+        c.ResolverSamples     = c.ResolverSamples     or 24
+        c.AntiSleepyOffsetY   = c.AntiSleepyOffsetY   or 4
+        c.AntiSleepyOffsetZ   = c.AntiSleepyOffsetZ   or 2.5
+        c.AntiSleepyStandoff  = c.AntiSleepyStandoff  or 3.5
+
+        g._strawCfgV = RB_CFG_VERSION
+    end
+
+    local cfg = g.StrawCfg
+    local voidWindow = cfg.VoidWindow
+    local attackTime = cfg.AttackTime
+    local cycleLen = attackTime + voidWindow
+    if voidWindow >= cycleLen then
+        voidWindow = cycleLen * 0.5
+    end
+
+    local ShootAttempts = max(1, tonumber(g.ShootAttempts) or cfg.ShootAttempts)
+    local MissStreakVoid = max(1, tonumber(g.MissStreakVoid) or cfg.MissStreakVoid)
+
+    if not g._rbResolver or not g._rbResolver.samples then
+        g._rbResolver = { samples = setmetatable({}, { __mode = "k" }) }
+    end
+    local rbResolver = g._rbResolver
+
+    explttimer         = explttimer or 0
+    lastTargetUpdate   = lastTargetUpdate or 0
+    lastVoidUpdate     = lastVoidUpdate or 0
+    lastAutoShootFire  = lastAutoShootFire or 0
+    appliedAimbotHooks = appliedAimbotHooks or {}
+
+    if g._rbVoidActive == nil then g._rbVoidActive = false end
+    g._rbVoidUntil             = g._rbVoidUntil or 0
+    g._rbLastReloadAt          = g._rbLastReloadAt or 0
+    g._rbShellReloadAt         = g._rbShellReloadAt or 0
+    g._rbLastShotAt            = g._rbLastShotAt or 0
+    g._counterLastTargetAt     = g._counterLastTargetAt or 0
+    g._v1ExtraVoid             = g._v1ExtraVoid or 0
+    g._crossbowReloadStartedAt = g._crossbowReloadStartedAt or 0
+    _G.StrawV3VoidCache        = _G.StrawV3VoidCache or { pos = nil, expire = 0 }
+    _G.StrawV3LastVoidPos      = _G.StrawV3LastVoidPos or nil
+
+    local K_O, K_D, K_P, K_R = "\0", "\1", "\2", "\3"
+
+    local _repS = ReplicatedStorage
+    local _modules = _repS:FindFirstChild("Modules")
+
+    local _util = UtilityModule
+    if not _util and _modules then
+        local m = _modules:FindFirstChild("Utility")
+        if m then
+            local ok, mod = pcall(require, m)
+            if ok then _util = mod; UtilityModule = mod end
+        end
+    end
+    local _enum = EnumLibraryModule
+    if not _enum and _modules then
+        local m = _modules:FindFirstChild("EnumLibrary")
+        if m then
+            local ok, mod = pcall(require, m)
+            if ok then _enum = mod; EnumLibraryModule = mod end
+        end
+    end
+    local _fc = FighterController
+    if not _fc then
+        local ps = lplr:FindFirstChild("PlayerScripts")
+        local ctrl = ps and ps:FindFirstChild("Controllers")
+        local fcMod = ctrl and ctrl:FindFirstChild("FighterController")
+        if fcMod then
+            local ok, mod = pcall(require, fcMod)
+            if ok then _fc = mod; FighterController = mod end
+        end
+    end
+    local _remotes = _repS:FindFirstChild("Remotes")
+    local _useItem = _remotes and _remotes.Replication
+        and _remotes.Replication.Fighter
+        and _remotes.Replication.Fighter.UseItem
+
+    if not rageboton then
+        explttimer = 0
+        cachedTarget = nil
+        g._rbVoidActive = false
+        g._rbVoidUntil = 0
+        g._rbVoidReason = nil
+        g._v1ExtraVoid = 0
+        rbResolver.samples = setmetatable({}, { __mode = "k" })
+        restore.hrp = nil
+        local ov = g._ragebotCamOverride
+        if ov then
+            ov.active = false
+            ov.angle = nil
+        end
+        if hudLabel then clearHUD() end
+        return
+    end
+
+    if not _util or not _enum or not _fc or not _useItem then return end
+
+    local gate = g._rbGate
+    if type(gate) ~= "table" then
+        gate = { live = false, next = 0, reason = "init" }
+        g._rbGate = gate
+    end
+
+    local function readStateTag()
+        for _, holder in ipairs({ workspace, _repS }) do
+            for _, a in ipairs(STATE_ATTRS) do
+                local v = holder:GetAttribute(a)
+                if type(v) == "string" then return v end
+            end
+            for _, a in ipairs(STATE_ATTRS) do
+                local inst = holder:FindFirstChild(a)
+                if inst and inst:IsA("ValueBase") then return tostring(inst.Value) end
+            end
+        end
+        return nil
+    end
+
+    local function inLiveMatch()
+        local t = tick_()
+        if t < gate.next then return gate.live, gate.reason end
+        gate.next = t + 0.3
+
+        local ok, live, reason = pcall(function()
+            local places = g.RB_PLACES
+            if type(places) == "table" and not places[game.PlaceId] then
+                return false, "place"
+            end
+
+            local char = lplr.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if not char or not hum or hum.Health <= 0 then return false, "dead" end
+            if lplr:GetAttribute("Spectating") == true then return false, "spectating" end
+
+            local tag = readStateTag()
+            if tag then
+                if RB_DEAD_STATES[tag] then return false, "state:" .. tag end
+                if RB_LIVE_STATES[tag] then return true, "state:" .. tag end
+            end
+
+            if not _useItem then return false, "no remotes" end
+            return true, "alive"
+        end)
+
+        if not ok then live, reason = false, "error" end
+        gate.live, gate.reason = live, reason
+        return live, reason
+    end
+
+    local liveMatch = inLiveMatch()
+    if not liveMatch then
+        g._rbVoidActive = false
+        g._rbVoidUntil = 0
+        g._rbVoidReason = nil
+        g._v1ExtraVoid = 0
+        cachedTarget = nil
+        explttimer = 0
+        g._rbShellReloadAt = 0
+        g._crossbowReloadStartedAt = 0
+        rbResolver.samples = setmetatable({}, { __mode = "k" })
+        restore.hrp = nil
+
+        local ov = g._ragebotCamOverride
+        if ov and ov.active then
+            ov.active = false
+            ov.angle = nil
+        end
+        if hudLabel then clearHUD() end
+        return
+    end
+
+    if isShootingRange() then return end
+
+    if tick_() > (g._rbFiringUntil or 0) then
+        local ov = g._ragebotCamOverride
+        if ov and ov.active then
+            ov.active = false
+            ov.angle = nil
+        end
+    end
+
+    local function sample(tRoot)
+        local s = rbResolver.samples[tRoot]
+        if not s then
+            s = {}
+            rbResolver.samples[tRoot] = s
+        end
+        local tnow = clock()
+        local p, v, a = tRoot.Position, tRoot.AssemblyLinearVelocity, tRoot.AssemblyAngularVelocity
+        if #s > 0 then
+            local last = s[#s]
+            local d = tnow - last.t
+            if d > 0.001 and d < 0.5 and (p - (last.p + (last.v or Vector3.zero) * d)).Magnitude > 50 then
+                s = {}
+                rbResolver.samples[tRoot] = s
+            end
+        end
+        local ns = { t = tnow, p = p, v = v, a = a }
+        if #s > 0 then
+            local last = s[#s]
+            local d = tnow - last.t
+            if d > 0.001 and d < 0.5 then
+                local dv = (v - (last.v or Vector3.zero)) / d
+                if dv.Magnitude < 500 then ns.dv = dv end
+            end
+        end
+        s[#s + 1] = ns
+        while #s > (cfg.ResolverSamples or 24) do table.remove(s, 1) end
+    end
+
+    local function resolveVel(tRoot, fb)
+        local s = rbResolver.samples[tRoot]
+        if not s or #s < 2 then return fb end
+        local total, tw = Vector3.zero, 0
+        for i = 2, #s do
+            local d = s[i].t - s[i - 1].t
+            if d > 0.001 and d < 0.15 then
+                local v = (s[i].p - s[i - 1].p) / d
+                if v.Magnitude < 300 then
+                    local w = 2 ^ (i - 1)
+                    total = total + v * w
+                    tw = tw + w
+                end
+            end
+        end
+        if tw == 0 then return fb end
+        local sm = total / tw
+        local inst = s[#s].v or fb
+        local bl = sm:Lerp(inst, 0.35)
+        if bl.Magnitude > 250 then bl = bl.Unit * 250 end
+        return bl
+    end
+
+    local function resolveAng(tRoot, fb)
+        local s = rbResolver.samples[tRoot]
+        if not s or #s < 1 then return fb end
+        local total, c = Vector3.zero, 0
+        for i = max(1, #s - 2), #s do
+            if s[i].a and s[i].a.Magnitude < 50 then
+                total = total + s[i].a
+                c = c + 1
+            end
+        end
+        if c == 0 then return fb end
+        return total / c
+    end
+
+    local function predictPosition(tRoot, leadTime, velOverride)
+        local s = rbResolver.samples[tRoot]
+        if not s or #s < 2 then
+            return tRoot.Position + (velOverride or tRoot.AssemblyLinearVelocity) * leadTime
+        end
+        local last = s[#s]
+        local v0 = velOverride or last.v or tRoot.AssemblyLinearVelocity
+        local p0 = last.p
+        if not cfg.UseAccelPredict then return p0 + v0 * leadTime end
+        local accel = Vector3.zero
+        local accelCount = 0
+        for i = max(2, #s - 3), #s do
+            local dtAcc = s[i].t - s[i - 1].t
+            if dtAcc > 0.001 and dtAcc < 0.1 then
+                local dv = (s[i].v or Vector3.zero) - (s[i - 1].v or Vector3.zero)
+                accel = accel + dv / dtAcc
+                accelCount = accelCount + 1
+            end
+        end
+        if accelCount > 0 then
+            accel = accel / accelCount
+            if accel.Magnitude > 500 then accel = accel.Unit * 500 end
+        end
+        return p0 + v0 * leadTime + 0.5 * accel * leadTime * leadTime
+    end
+
+    local function predictHitPoint(tRoot, tHitPart, lt, velO, angO)
+        local base = predictPosition(tRoot, lt, velO)
+        local off = tHitPart.Position - tRoot.Position
+        off = off + Vector3.new(0, -0.7, 0.05)
+        local av = angO or tRoot.AssemblyAngularVelocity
+        if cfg.UseAngularLead and av and av.Magnitude > (cfg.AngularLeadThresh or 0.2) then
+            local rot = CFrame.Angles(av.X * lt, av.Y * lt, av.Z * lt)
+            return base + (rot * off)
+        end
+        return base + off
+    end
+
+    local currentOOB = cachedOOBPart
+    oobScanTimer = (oobScanTimer or 0) + dt
+    if oobScanTimer >= (SCAN_COOLDOWN or 0.5) or not cachedOOBPart or not cachedOOBPart.Parent then
+        oobScanTimer = 0
+        if type(GetOOBPartBelow) == "function" then
+            local scannedPart = GetOOBPartBelow()
+            if scannedPart and scannedPart.Parent then
+                cachedOOBPart = scannedPart
+                currentOOB = scannedPart
+            end
+        end
+    end
+    g._rbCurrentOOB = currentOOB
+
+    local function computeAttackCF(targetRoot, targetHitPart)
+        local currentMode = ragebotmode or "normal"
+        local oobPart = g._rbCurrentOOB
+
+        if oobPart and oobPart.Parent then
+            local oobCF = oobPart.CFrame
+            local sz = oobPart.Size
+            local halfY = sz.Y * 0.5
+            local lp = oobCF:PointToObjectSpace(targetRoot.Position)
+            if math.abs(lp.X) <= sz.X * 0.5 + 5
+                and math.abs(lp.Z) <= sz.Z * 0.5 + 5
+                and lp.Y <= -halfY + 5
+                and lp.Y >= -halfY - 5 then
+                return CFrame.lookAt(targetRoot.Position + Vector3.new(0, -6, 0), targetHitPart.Position)
+            end
+        end
+
+        if currentMode == "custom" then
+            local offset = Vector3.new(customrageX or 0, customrageY or 0, customrageZ or 0)
+            return CFrame.lookAt(targetRoot.Position + offset, targetHitPart.Position)
+        end
+
+        if currentMode == "anti sleepy & translocation" then
+            local behindDir = targetRoot.CFrame.LookVector * -(cfg.AntiSleepyOffsetZ or 2.5)
+            local upDir = Vector3.new(0, -1, 4)
+            return CFrame.lookAt(targetRoot.Position + behindDir + upDir, targetHitPart.Position)
+        end
+
+        return CFrame.lookAt(targetRoot.Position + Vector3.new(0, 3, -4), targetHitPart.Position)
+    end
+
+    local now = clock()
+
+    explttimer = explttimer + dt
+    if explttimer >= cycleLen then
+        explttimer = 0
+        g._v1ExtraVoid = rnd() * (cfg.VoidWindowJitter or 0.12)
+    end
+
+lastTargetUpdate = lastTargetUpdate + dt
+if lastTargetUpdate >= (TARGET_REFRESH_RATE or 0.1) then
+    lastTargetUpdate = 0
+        if ragebotmode == "custom" and dropdown.Value == "voided player" then
+        local voided = getClosestVoidedPlayer()
+        if voided then
+            ragebottarget = voided
+        end
+    end
+    
+    cachedTarget = ragebottarget
+    if cachedTarget then g._counterLastTargetAt = now end
+end
+
+    local HUD = getHUD()
+
+    local localChar = lplr.Character
+    local humanoidRootPart = localChar and localChar:FindFirstChild("HumanoidRootPart")
+    local localHumanoid = localChar and localChar:FindFirstChildOfClass("Humanoid")
+
+    local targetHitPart, targetChar = resolveTarget(cachedTarget)
+    local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+    local targetHumanoid = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+
+    if targetChar == localChar then
+        targetRoot = nil
+        targetHumanoid = nil
+    end
+
+    if not targetRoot or not targetHumanoid then
+        g._rbVoidActive = false
+        g._rbVoidReason = nil
+        g._rbShellReloadAt = 0
+
+        if humanoidRootPart then
+            pushRestore(humanoidRootPart, humanoidRootPart.CFrame, humanoidRootPart.Velocity, humanoidRootPart.RotVelocity)
+            humanoidRootPart.CFrame = voidCF()
+            humanoidRootPart.Velocity = Vector3.zero
+            humanoidRootPart.RotVelocity = Vector3.zero
+        end
+
+        if HUD then
+            HUD.Text = '<font color="#6699FF">VOIDSPAM</font> | <font color="#AAAAAA">[no target]</font>'
+        end
+        return
+    end
+
+    if not humanoidRootPart or not localHumanoid then return end
+
+    sample(targetRoot)
+
+    local Fighter = _fc.LocalFighter or _fc.Fighter
+    if not Fighter then return end
+    local currentItem = Fighter.EquippedItem
+    if not currentItem then return end
+
+    local weaponUid = currentItem:Get("ObjectID")
+    if not weaponUid then return end
+
+    local itemName = ""
+    if currentItem.Info then
+        itemName = lower(currentItem.Info.Name or "")
+    end
+
+    local weaponClass = getWeaponClass(itemName)
+    local isCrossbow = (weaponClass == "crossbow")
+    local isKnife = (weaponClass == "knife")
+    local isShotgun = (weaponClass == "shotgun") or isShotgunEquipped()
+
+    local isShellReload = false
+    pcall(function()
+        local info = currentItem.Info
+        if info and (info.ShellReload == true
+            or info.ReloadOneAtATime == true
+            or info.PerShellReload == true
+            or type(info.ShellReloadTime) == "number"
+            or type(info.PerShellReloadTime) == "number") then
+            isShellReload = true
+        end
+    end)
+
+    local wInfo = appliedAimbotHooks[weaponUid]
+    if type(wInfo) ~= "table" or wInfo.isRaycast == nil then
+        local isRaycast = false
+        pcall(function()
+            local info = currentItem.Info
+            if info then isRaycast = info.IsRaycast == true end
+        end)
+        wInfo = { isRaycast = isRaycast }
+        appliedAimbotHooks[weaponUid] = wInfo
+    end
+    if not wInfo.hooked then
+        wInfo.hooked = true
+        pcall(function()
+            if currentItem.IsFullyAiming then currentItem.IsFullyAiming = function() return true end end
+        end)
+    end
+
+    if not targetHitPart or not targetHitPart.Parent then
+        targetHitPart = targetChar:FindFirstChild("HitboxHead")
+            or targetChar:FindFirstChild("Head")
+            or targetRoot
+    end
+
+    local currentAmmo = 6
+    pcall(function()
+        local itemData = currentItem.Data
+        currentAmmo = itemData and itemData.Ammo or currentItem.Ammo or currentItem.CurrentAmmo or 6
+    end)
+
+    if isShellReload and currentAmmo >= 1 then
+        g._rbShellReloadAt = 0
+        cancelShellReload(currentItem)
+    end
+
+    if cfg.AutoReload and currentAmmo <= 0 and not isKnife then
+        if isShellReload then
+            local shellClock = clock()
+            if (shellClock - g._rbShellReloadAt) >= (cfg.ShellReloadRetry or 0.1) then
+                g._rbShellReloadAt = shellClock
+                local usedMethod = false
+                pcall(function()
+                    if type(currentItem.StartReloading) == "function" then
+                        currentItem:StartReloading()
+                        usedMethod = true
+                    end
+                end)
+                if not usedMethod then
+                    pcall(function()
+                        _useItem:FireServer(weaponUid, _enum:ToEnum("StartReloading"), {
+                            [K_D] = _enum:ToEnum("Reload"),
+                            [K_P] = _enum:ToEnum("Reload"),
+                        }, nil)
+                    end)
+                end
+            end
+        else
+            local delayRequired = cfg.ReloadDelayAfterShot or 0.5
+            if isCrossbow then delayRequired = 2.0 end
+            local timeSinceShot = now - g._rbLastShotAt
+            if timeSinceShot >= delayRequired and (now - g._rbLastReloadAt) >= (cfg.ReloadRetryDelay or 0.2) then
+                g._rbLastReloadAt = now
+                pcall(function()
+                    if type(currentItem.StartReloading) == "function" then
+                        currentItem:StartReloading()
+                    else
+                        _useItem:FireServer(weaponUid, _enum:ToEnum("StartReloading"),
+                            { [K_D] = _enum:ToEnum("Reload"), [K_P] = _enum:ToEnum("Reload") }, nil)
+                    end
+                end)
+            end
+        end
+    end
+
+    local invCache = g._rbInvCache
+    if type(invCache) ~= "table" then
+        invCache = setmetatable({}, { __mode = "k" })
+        g._rbInvCache = invCache
+    end
+    local invEntry = invCache[targetChar]
+    if not invEntry or (now - invEntry.t) > 0.2 then
+        invEntry = { t = now, v = targetChar:FindFirstChild("InvincibilityParticles", true) ~= nil }
+        invCache[targetChar] = invEntry
+    end
+    local enemyInvincible = (cfg.SkipInvincible and invEntry.v)
+
+    local attackAllowed = targetHumanoid.Health > 0 and not enemyInvincible
+    local enemyDead = not attackAllowed
+    local targetLowHP = targetHumanoid.Health <= (cfg.VoidKillshotHP or 30)
+
+    local voidspamActive = (voidspamon == true)
+    local mode = voidspammode or "Voidspam V1"
+    local isV1Mode = voidspamActive and (mode == "Voidspam V1")
+    local isV2Mode = voidspamActive and (mode == "Voidspam V2")
+
+    local isVoidsafeOn = (Voidsafe == true) or (g.Voidsafe == true)
+    local threshold = max(0, tonumber(voidsavediffrencehp) or 25)
+    local myHP = localHumanoid.Health
+    local targetHP = targetHumanoid.Health
+    local hpLeadOK = isVoidsafeOn and myHP > 0 and targetHP > 0 and (myHP - targetHP) >= threshold
+
+    if not g._rbShotCycle or g._rbShotCycle.targetUid ~= targetRoot then
+        g._rbShotCycle = { targetUid = targetRoot, shots = 0, hits = 0, misses = 0, lastShotAt = 0 }
+    end
+    local cycle = g._rbShotCycle
+
+    if g._rbVoidActive and now >= g._rbVoidUntil then
+        g._rbVoidActive = false
+        g._rbVoidReason = nil
+    end
+
+    local wantVoid = false
+    local voidReason = nil
+    local freshTimeout = nil
+    local freshDuration = nil
+
+    if not attackAllowed then
+        wantVoid = true
+        voidReason = "enemy dead"
+    end
+
+    if g._rbVoidActive then
+        wantVoid = true
+        voidReason = voidReason or g._rbVoidReason or "hold"
+    end
+
+if isShotgun then
+    if currentAmmo <= 0 then
+        shotgunShouldReload = true
+    elseif currentAmmo >= 7 then
+        shotgunShouldReload = false
+    end
+end
+
+if not isKnife then
+    if isShotgun then
+        if currentAmmo < 7 and shotgunShouldReload then
+            wantVoid = true
+            voidReason = voidReason or "reload"
+        end
+    end
+        if isCrossbow then
+            if currentAmmo <= 0 then
+                wantVoid = true
+                voidReason = voidReason or "no ammo"
+            end
+            if (clock() - g._crossbowReloadStartedAt) < 2.15 then
+                wantVoid = true
+                voidReason = voidReason or "crossbow cooldown"
+            end
+        elseif not isShotgun and currentAmmo <= 0 then
+            wantVoid = true
+            voidReason = voidReason or "no ammo"
+        end
+    end
+
+    if enemyDead and voidspamActive then
+        wantVoid = true
+        voidReason = voidReason or "enemy dead"
+    end
+
+    if isV2Mode then
+        if cycle.misses >= MissStreakVoid then
+            wantVoid = true
+            voidReason = voidReason or format("v2 miss=%d", cycle.misses)
+            freshTimeout = "v2 miss"
+            freshDuration = 0.05
+            cycle.shots, cycle.misses, cycle.hits = 0, 0, 0
+        elseif cycle.shots >= ShootAttempts then
+            wantVoid = true
+            voidReason = voidReason or format("v2 shots=%d", cycle.shots)
+            freshTimeout = "v2 shots"
+            freshDuration = 0.05
+            cycle.shots, cycle.misses, cycle.hits = 0, 0, 0
+        end
+    end
+
+if isV1Mode then
+    local effAttackTime = attackTime
+    local effVoidWindow = voidWindow + g._v1ExtraVoid
+
+    if targetLowHP then
+        effVoidWindow = effVoidWindow * 0.35
+    end
+    if cycle.hits > 0 and cycle.misses == 0 then
+        effVoidWindow = effVoidWindow * 0.6
+    end
+    if cfg.VoidChainMiss and cycle.misses > 0 and (now - cycle.lastShotAt) < 0.25 then
+        effVoidWindow = effVoidWindow + 0.1
+    end
+
+    local effCycleLen = effAttackTime + effVoidWindow
+
+    if explttimer >= effAttackTime and explttimer < effCycleLen then
+        wantVoid = true
+        local remaining = effCycleLen - explttimer
+        voidReason = voidReason or format("v1 void %.2f/%.2f", , )
+    end
+end
+
+    if isVoidsafeOn and hpLeadOK then
+        wantVoid = true
+        voidReason = voidReason or "voidsafe"
+        freshTimeout = freshTimeout or "voidsafe"
+        freshDuration = freshDuration or (cfg.VoidSafeTimeout or 0.2)
+    end
+
+    if freshTimeout then
+        g._rbVoidActive = true
+        g._rbVoidUntil = now + freshDuration
+        g._rbVoidReason = freshTimeout
+    end
+
+    local trueDistanceToTarget = (targetHitPart.Position - humanoidRootPart.Position).Magnitude
+
+    local shouldFire
+    if wantVoid then
+        shouldFire = cfg.FireWhileVoid and attackAllowed and (currentAmmo > 0 or isKnife)
+    else
+        shouldFire = attackAllowed and (currentAmmo > 0 or isKnife)
+    end
+
+    local ping = getPing()
+
+    if not shouldFire and not wantVoid then
+        if HUD then
+            local stateTxt = currentAmmo <= 0 and "RELOADING" or "WAITING"
+            local stateCol = currentAmmo <= 0 and "#FFAA00" or "#AAAAAA"
+            HUD.Text = format(
+                '<font color="%s">%s</font> | <font color="#FFFFFF">%s</font>\n<font color="#AAAAAA">HP: %d</font>',
+                stateCol, stateTxt, targetChar.Name, floor(targetHP)
+            )
+        end
+        return
+    end
+
+    local finalTargetCF = shouldFire
+        and computeAttackCF(targetRoot, targetHitPart)
+        or voidCF()
+
+local finalTargetCF = shouldFire
+    and computeAttackCF(targetRoot, targetHitPart)
+    or voidCF()
+
+local function buildPayload(aimCF, hitPart, aimedPos)
+    local objSpace = hitPart.CFrame:ToObjectSpace(CFrame.new(aimedPos))
+    local payload = { [K_D] = {} }
+    payload[K_D][K_O] = _util:EncodeCFrame(aimCF)
+    payload[K_D][K_D] = _util:EncodeCFrame(hitPart.CFrame)
+    payload[K_D][K_P] = hitPart
+    payload[K_D][K_R] = _util:EncodeCFrame(objSpace)
+    return payload
+end
+
+local function fireShot(ctx, lead)
+    local rv = resolveVel(ctx.root, ctx.root.AssemblyLinearVelocity)
+    local ra = resolveAng(ctx.root, ctx.root.AssemblyAngularVelocity)
+    local aimPos = predictHitPoint(ctx.root, ctx.hitPart, lead, rv, ra)
+    local origin = ctx.realOrigin or ctx.hrp.CFrame.Position
+    local aimCF = CFrame.lookAt(origin, aimPos)
+    local j = ctx.jitter
+    local aimedPos = aimPos + Vector3.new(
+        (rnd() - 0.5) * j,
+        (rnd() - 0.5) * j,
+        (rnd() - 0.5) * j
+    )
+    local payload = buildPayload(aimCF, ctx.hitPart, aimedPos)
+    if ctx.isRaycast then payload["\2"] = true end
+    pcall(ctx.useItem.FireServer, ctx.useItem, ctx.weaponUid, ctx.startShooting, payload, nil)
+end
+
+local realOrigin = humanoidRootPart.CFrame.Position
+local oldCF = humanoidRootPart.CFrame
+local oldVel = humanoidRootPart.Velocity
+local oldRotVel = humanoidRootPart.RotVelocity
+
+humanoidRootPart.CFrame = finalTargetCF
+humanoidRootPart.Velocity = Vector3.zero
+humanoidRootPart.RotVelocity = Vector3.zero
+
+if shouldFire then
+    local serverDistance = (targetHitPart.Position - finalTargetCF.Position).Magnitude
+
+    if serverDistance > 25 then
+        if HUD then
+            renderHUD(HUD, {
+                mode = tostring(ragebotmode or "normal"),
+                state = "TOO FAR",
+                stateColor = "#888888",
+                reason = string.format("%d studs", math.floor(serverDistance)),
+                targetName = targetChar.Name,
+                targetHP = math.floor(targetHP),
+            })
+        end
+    else
+        if isShellReload and currentAmmo > 0 then
+            cancelShellReload(currentItem)
+        end
+
+        lastAutoShootFire = tick_()
+        g._rbLastShotAt = clock()
+        _G.StrawV3LastFiredTick = tick_()
+
+        prepShot(currentItem, Fighter)
+
+        local isRaycast = (type(wInfo) == "table" and wInfo.isRaycast == true)
+
+        if isKnife then
+            local rv = resolveVel(targetRoot, targetRoot.AssemblyLinearVelocity)
+            local ra = resolveAng(targetRoot, targetRoot.AssemblyAngularVelocity)
+            local lead = ping * 0.5 + 0.016
+            local aimPos = predictHitPoint(targetRoot, targetHitPart, lead, rv, ra)
+            local aimCF = CFrame.lookAt(finalTargetCF.Position, aimPos)
+            local payload = buildPayload(aimCF, targetHitPart, aimPos)
+            local camRemote = _remotes and _remotes:FindFirstChild("UpdateCameraRotations", true)
+
+            pcall(function()
+                if camRemote then
+                    camRemote:FireServer(_util:EncodeCFrame(aimCF))
+                end
+                _useItem:FireServer(weaponUid, _enum:ToEnum("StartAiming"), nil, nil)
+                _useItem:FireServer(weaponUid, _enum:ToEnum("StartShooting"), payload, nil)
+            end)
+
+            cycle.lastShotAt = now
+            cycle.shots = cycle.shots + 1
+        else
+            local burstCount = 1
+            if not isCrossbow and not isShotgun and not isShellReload then
+                local baseMin = cfg.BurstMin or 4
+                local baseMax = cfg.BurstMax or 7
+                burstCount = (ping > 0.1) and baseMax or (baseMin + rnd(0, 1))
+                if cfg.SniperMode and targetHP <= (cfg.SniperModeHP or 35) then
+                    burstCount = 1
+                end
+                if cycle.misses >= (cfg.RetryMisses or 2) and cycle.misses < MissStreakVoid then
+                    burstCount = burstCount + 2
+                end
+            end
+            burstCount = clamp(min(burstCount, currentAmmo), 1, 10)
+
+            local jitterBase = getJitterForClass(cfg, weaponClass)
+            local stagger = max(0.01, tonumber(cfg.BurstStagger) or 0.014)
+            local adaptiveSpread = 1.0
+            if cfg.AdaptiveSpread and cycle.misses >= 3 then
+                adaptiveSpread = 1.0 + (cycle.misses - 2) * 0.5
+            end
+
+            local effectiveLead = ping * 0.5 + 0.016
+            if cfg.CloseRangeLessLead and trueDistanceToTarget < 10 then
+                effectiveLead = effectiveLead * 0.5
+            end
+
+            local burstHealthBefore = targetHumanoid.Health
+
+            local ctx = {
+                root = targetRoot,
+                hitPart = targetHitPart,
+                humanoid = targetHumanoid,
+                hrp = humanoidRootPart,
+                item = currentItem,
+                fighter = Fighter,
+                useItem = _useItem,
+                weaponUid = weaponUid,
+                startShooting = _enum:ToEnum("StartShooting"),
+                isRaycast = isRaycast,
+                jitter = jitterBase * adaptiveSpread,
+                lead = effectiveLead,
+                stagger = stagger,
+                realOrigin = finalTargetCF.Position,
+            }
+
+            fireShot(ctx, effectiveLead)
+
+            for i = 2, burstCount do
+                task.delay(stagger * (i - 1), function()
+                    if not rageboton then return end
+                    if not ctx.hitPart.Parent or not ctx.root.Parent then return end
+                    if not ctx.humanoid.Parent or ctx.humanoid.Health <= 0 then return end
+                    if ctx.item ~= ctx.fighter.EquippedItem then return end
+
+                    prepShot(ctx.item, ctx.fighter)
+                    ctx.jitter = jitterBase * (1 + (i - 1) * 0.4) * adaptiveSpread
+                    fireShot(ctx, effectiveLead + stagger * (i - 1))
+                end)
+            end
+
+            cycle.lastShotAt = now
+            cycle.shots = cycle.shots + burstCount
+
+            if isCrossbow then
+                g._crossbowReloadStartedAt = clock()
+            end
+
+            task.delay(stagger * (burstCount - 1) + 0.2, function()
+                local c = g._rbShotCycle
+                if not c or c.targetUid ~= targetRoot then return end
+                if not targetHumanoid.Parent then return end
+                if targetHumanoid.Health < burstHealthBefore - 0.5 then
+                    c.hits = c.hits + 1
+                    c.misses = 0
+                else
+                    c.misses = c.misses + 1
+                end
+            end)
+        end
+    end
+end
+
+pushRestore(humanoidRootPart, oldCF, oldVel, oldRotVel)
+
+local HUD = nil
+pcall(function()
+    HUD = getHUD()
+end)
+
+if HUD then
+    local stateCol = wantVoid and "#6699FF" or "#FF5050"
+    local stateTxt = wantVoid and "VOID+ATK" or "ATTACK"
+    if wantVoid and voidReason then
+        stateTxt = stateTxt .. " [" .. voidReason .. "]"
+    end
+    if currentAmmo <= 0 then
+        stateCol = "#FFAA00"
+        stateTxt = stateTxt .. " [RELOADING]"
+    end
+    if isCrossbow then stateTxt = stateTxt .. " [CROSSBOW]" end
+    if isKnife then stateTxt = stateTxt .. " [KNIFE]" end
+    stateTxt = stateTxt .. " [" .. tostring(ragebotmode or "normal") .. "]"
+    HUD.Text = string.format(
+        '<font color="%s">%s</font> | <font color="#FFFFFF">%s</font>\n<font color="#AAAAAA">HP: %d</font>',
+        stateCol, stateTxt, targetChar.Name, math.floor(targetHP)
+    )
+end
+end
+
+            framePlayers = {}
+
+                function refreshFramePlayers()
+                    plrs = Players:GetPlayers()
+                    n = 0
+                    for i = 1, #plrs do
+                        if plrs[i] ~= lplr then
+                            n += 1
+                            framePlayers[n] = plrs[i]
+                        end
+                    end
+                    for i = n + 1, #framePlayers do
+                        framePlayers[i] = nil
+                    end
+                end
+
+
+
+
+
+
+        RunService.Heartbeat:Connect(function(dt)
+            if thirdpersonenable and CameraController then
+                if CameraController.CameraState:GetPublicState() ~= CameraController.CameraState.States.ThirdPerson then
+                    pcall(function() CameraController.CameraState:TogglePOV() end)
+                end
+            end
+
+            if rageboton then doRagebot(dt) end
+            if counteron then doCounter(dt) end
+            if noclipEnabled then noclip() end
+        end)
+        
+
+                
+
+
+
+
+
+
+                isReloading = false
+                isBackstabCooldown = false
+                lastAutoShootFire = 0
+                lastTargetUpdate = 0
+                TARGET_REFRESH_RATE = 0.1
+                appliedAimbotHooks = {}
+                local cachedtarget = nil
+
+                DEBUG = false 
+
+            
+                    targethead = GetClosestPlayer()
+
+
+
+                boxespcache = {}
+                hpbarespcache = {}
+
+                getgenv().ESPSettings = getgenv().ESPSettings or {
+                    BoxesOn = false,
+                    HealthBarOn = false,
+                    BoxColor = Color3.fromRGB(24, 24, 24),
+                }
+                settings = getgenv().ESPSettings
+
+                function createboxesp(Player)
+                    if boxespcache[Player] or Player == lplr then return end
+
+                    boxespsquare = Drawing.new("Square")
+                    boxespsquare.Thickness = 2
+                    boxespsquare.Filled = false
+                    boxespsquare.Visible = false
+                    boxespsquare.ZIndex = 1
+
+                    boxespcache[Player] = {
+                        Box = boxespsquare
+                    }
+                end
+
+                function createhpbaresp(Player)
+                    if hpbarespcache[Player] or Player == lplr then return end
+
+                    hpbarbg = Drawing.new("Line")
+                    hpbarbg.Thickness = 4
+                    hpbarbg.Visible = false
+                    hpbarbg.Color = Color3.fromRGB(0, 0, 0)
+                    hpbarbg.ZIndex = 1
+
+                    hpbar = Drawing.new("Line")
+                    hpbar.Thickness = 3
+                    hpbar.Visible = false
+                    hpbar.Color = Color3.fromRGB(0, 255, 0)
+                    hpbar.ZIndex = 2
+
+                    hpbarespcache[Player] = {
+                        Bar = hpbar,
+                        Bg = hpbarbg
+                    }
+                end
+
+                function removeboxesp(Player)
+                    if boxespcache[Player] then
+                        pcall(function() boxespcache[Player].Box:Remove() end)
+                        boxespcache[Player] = nil
+                    end
+                end
+
+                function removehpbaresp(Player)
+                    if hpbarespcache[Player] then
+                        pcall(function()
+                            hpbarespcache[Player].Bar:Remove()
+                            hpbarespcache[Player].Bg:Remove()
+                        end)
+                        hpbarespcache[Player] = nil
+                    end
+                end
+
+                Players.PlayerAdded:Connect(createboxesp)
+                Players.PlayerRemoving:Connect(removeboxesp)
+                Players.PlayerAdded:Connect(createhpbaresp)
+                Players.PlayerRemoving:Connect(removehpbaresp)
+
+                for _, p in ipairs(Players:GetPlayers()) do
+                    createboxesp(p)
+                    createhpbaresp(p)
+                end
+
+
+
+
+
+
+
+
+
+
+
+
+
+            RankBrackets = {
+                {Name = "Nemesis",     MinElo = 3600, Color = Color3.fromRGB(255, 255, 255)},    
+                {Name = "Onyx III",    MinElo = 3400, Color = Color3.fromRGB(255, 255, 255)},   
+                {Name = "Onyx II",     MinElo = 3200, Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Onyx I",      MinElo = 3000, Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Diamond III",  MinElo = 2800, Color = Color3.fromRGB(255, 255, 255)}, 
+                {Name = "Diamond II",   MinElo = 2600, Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Diamond I",    MinElo = 2400, Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Platinum III", MinElo = 2200, Color = Color3.fromRGB(255, 255, 255)},  
+                {Name = "Platinum II",  MinElo = 2000, Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Platinum I",   MinElo = 1800, Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Gold III",     MinElo = 1600, Color = Color3.fromRGB(255, 255, 255)}, 
+                {Name = "Gold II",      MinElo = 1400, Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Gold I",       MinElo = 1200, Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Silver III",   MinElo = 1000, Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Silver II",    MinElo = 800,  Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Silver I",     MinElo = 600,  Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Bronze III",   MinElo = 400,  Color = Color3.fromRGB(255, 255, 255)}, 
+                {Name = "Bronze II",    MinElo = 200,  Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Bronze I",     MinElo = 0,    Color = Color3.fromRGB(255, 255, 255)},
+                {Name = "Unranked",    MinElo = -1,   Color = Color3.fromRGB(255, 255, 255)}
+            }
+
+            function GetPlayerRankInfo(targetPlayer)
+                eloValue = -1
+                rankName = "Unranked"
+                rankColor = Color3.fromRGB(255, 255, 255)
+
+                customStats = targetPlayer:FindFirstChild("CustomLeaderstats")
+                eloObj = customStats and customStats:FindFirstChild("Current ELO")
+                
+                if eloObj then 
+                    eloValue = eloObj.Value 
+                end
+
+                rankPlacementObj = customStats and (customStats:FindFirstChild("LeaderboardRank") or customStats:FindFirstChild("GlobalRank"))
+                placementValue = rankPlacementObj and rankPlacementObj.Value or 999
+                
+                if eloValue >= 3600 and placementValue > 0 and placementValue <= 200 then
+                    rankName = "Archnemesis #" .. tostring(placementValue)
+                    rankColor = Color3.fromRGB(255, 255, 255) 
+                    return eloValue, rankName, rankColor
+                end
+
+                for i = 1, #RankBrackets do
+                    bracket = RankBrackets[i]
+                    if eloValue >= bracket.MinElo then
+                        rankName = bracket.Name
+                        rankColor = bracket.Color
+                        break 
+                    end
+                end
+
+                return eloValue, rankName, rankColor
+            end
+
+            rankespcache = {}
+        --this is a cheat 
+
+            function createrankesp(Player)
+                if rankespcache[Player] or Player == lplr then return end
+
+                ranktext = Drawing.new("Text")
+                ranktext.Size = 13
+                ranktext.Center = true  
+                ranktext.Outline = true  
+                ranktext.Visible = false
+                ranktext.ZIndex = 1
+
+                rankespcache[Player] = {
+                    rank = ranktext
+                }
+            end
+
+            function removerankesp(Player)
+                if rankespcache[Player] then
+                    pcall(function() rankespcache[Player].rank:Remove() end)
+                    rankespcache[Player] = nil
+                end
+            end
+
+            Players.PlayerAdded:Connect(createrankesp)
+            Players.PlayerRemoving:Connect(removerankesp)
+
+            for _, existingPlayer in ipairs(Players:GetPlayers()) do
+                createrankesp(existingPlayer)
+            end
+
+
+
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+if not getgenv().PostFX then
+    getgenv().PostFX = {
+        Enabled = false,
+        UseTint = false,
+        Tint = Color3.fromRGB(255, 255, 255),
+        Saturation = 0,
+        Contrast = 0,
+        Brightness = 0,
+    }
+end
+
+local GLOW_NAME = "GlowyBackgroundColorCorrection - MainGui"
+local GLOW_TIMEOUT = 5
+
+local function isRealGlowNode(n)
+    if not n or typeof(n) ~= "Instance" then return false end
+    if not n:IsA("ColorCorrectionEffect") then return false end
+    if n:GetAttribute("__strawFallback") == true then return false end
+    return true
+end
+
+local function findGlowNode()
+    local byName = Lighting:FindFirstChild(GLOW_NAME)
+    if isRealGlowNode(byName) then return byName end
+    for _, v in ipairs(Lighting:GetChildren()) do
+        if isRealGlowNode(v) then return v end
+    end
+    return nil
+end
+
+local straw_fxNode = findGlowNode()
+
+if not straw_fxNode then
+    local start = os.clock()
+    while os.clock() - start < GLOW_TIMEOUT do
+        task.wait(0.1)
+        straw_fxNode = findGlowNode()
+        if straw_fxNode then break end
+    end
+end
+
+if not straw_fxNode then
+    straw_fxNode = Instance.new("ColorCorrectionEffect")
+    straw_fxNode.Name = GLOW_NAME
+    straw_fxNode:SetAttribute("__strawFallback", true)
+    straw_fxNode.Parent = Lighting
+
+    local swapConn
+    swapConn = Lighting.ChildAdded:Connect(function(child)
+        if isRealGlowNode(child) then
+            if straw_fxNode and straw_fxNode:GetAttribute("__strawFallback") then
+                straw_fxNode:Destroy()
+                straw_fxNode = child
+            end
+            if swapConn then swapConn:Disconnect() end
+        end
+    end)
+end
+
+local WHITE = Color3.fromRGB(255, 255, 255)
+local fxCache = {}
+
+if getgenv()._strawFxConn then
+    pcall(function() getgenv()._strawFxConn:Disconnect() end)
+end
+
+getgenv()._strawFxConn = RunService.RenderStepped:Connect(function()
+    local s = getgenv().PostFX
+    if not s or not straw_fxNode or not straw_fxNode.Parent then return end
+
+    if s.Enabled then
+        local tint = s.UseTint and s.Tint or WHITE
+        if fxCache.tint ~= tint then straw_fxNode.TintColor = tint fxCache.tint = tint end
+        if fxCache.sat ~= s.Saturation then straw_fxNode.Saturation = s.Saturation fxCache.sat = s.Saturation end
+        if fxCache.con ~= s.Contrast then straw_fxNode.Contrast = s.Contrast fxCache.con = s.Contrast end
+        if fxCache.bri ~= s.Brightness then straw_fxNode.Brightness = s.Brightness fxCache.bri = s.Brightness end
+        if fxCache.en ~= true then straw_fxNode.Enabled = true fxCache.en = true end
+    else
+        if fxCache.tint ~= WHITE then straw_fxNode.TintColor = WHITE fxCache.tint = WHITE end
+        if fxCache.sat ~= 0 then straw_fxNode.Saturation = 0 fxCache.sat = 0 end
+        if fxCache.con ~= 0 then straw_fxNode.Contrast = 0 fxCache.con = 0 end
+        if fxCache.bri ~= 0 then straw_fxNode.Brightness = 0 fxCache.bri = 0 end
+        if fxCache.en ~= false then straw_fxNode.Enabled = false fxCache.en = false end
+    end
+end)
+
+local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+local ccEnabled = cc ~= nil
+local function getCC()
+    if not cc or not cc.Parent then
+        cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+        if not cc then
+            cc = Instance.new("ColorCorrectionEffect")
+            cc.Parent = Lighting
+        end
+    end
+    return cc
+end
+
+local atmoEnabled = false
+local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+local function getAtmo()
+    if not atmo or not atmo.Parent then
+        atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+        if not atmo then
+            atmo = Instance.new("Atmosphere")
+            atmo.Parent = Lighting
+        end
+    end
+    return atmo
+end
