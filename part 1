@@ -3269,6 +3269,18 @@ ViewModelsBox:AddToggle("CosmeticChanger", {
         end
     end
 })
+
+getgenv().cosmetic_silent_load = false
+
+ViewModelsBox:AddToggle("CosmeticChangersilent", {
+    Text = "Cosmetic Changer Silent load",
+    Default = false,
+    Callback = function(v)
+        getgenv().cosmetic_silent_load = v
+    end,
+})
+
+
 ViewModelsBox:AddToggle("ViewportEnabled", {
     Text = "Enable Viewport Offset",
     Default = false,
