@@ -3248,11 +3248,14 @@ ViewModelsBox:AddToggle("CosmeticChanger", {
         if v then
             if not isSkinchangerLoaded then
                 isSkinchangerLoaded = true
+                local cacheBust = tostring(os.time())
+                local url = "https://raw.githubusercontent.com/straw4208/skin-changer/main/skoj.lua?v=" .. cacheBust
+                
                 local success, err = pcall(function()
-                    loadstring(game:HttpGet("https://raw.githubusercontent.com/straw4208/skin-changer/main/skoj.lua"))()
+                    loadstring(game:HttpGet(url))()
                 end)
                 if not success then
-                    warn("[Cosmetic Changer] Failed to load script: " .. tostring(err))
+                    warn("[Cosmetic Changer] Failed to load: " .. tostring(err))
                 end
             else
                 if getgenv().RefreshSkinchangerVisibility then
@@ -3266,8 +3269,6 @@ ViewModelsBox:AddToggle("CosmeticChanger", {
         end
     end
 })
-
-
 ViewModelsBox:AddToggle("ViewportEnabled", {
     Text = "Enable Viewport Offset",
     Default = false,
