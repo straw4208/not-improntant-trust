@@ -1,0 +1,1976 @@
+--chunk 4
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local RunService = game:GetService("RunService")
+
+local ESP_Settings = getgenv().ESP_Settings or {}
+getgenv().ESP_Settings = ESP_Settings
+
+ESP_Settings.ShowTeammates = false
+ESP_Settings.TeamBoxColor     = ESP_Settings.TeamBoxColor     or Color3.fromRGB(60, 200, 255)
+ESP_Settings.TeamHealthColor  = ESP_Settings.TeamHealthColor  or Color3.fromRGB(60, 200, 255)
+
+local settings = ESP_Settings
+
+local function isTeammate(plr)
+    if not plr or plr == LocalPlayer then return false end
+    local myAttr = LocalPlayer:GetAttribute("TeamID") or LocalPlayer:GetAttribute("Team")
+    local otAttr = plr:GetAttribute("TeamID") or plr:GetAttribute("Team")
+    if myAttr ~= nil and otAttr ~= nil then return myAttr == otAttr end
+    if LocalPlayer.Team and plr.Team then return LocalPlayer.Team == plr.Team end
+    if LocalPlayer.TeamColor and plr.TeamColor then return LocalPlayer.TeamColor == plr.TeamColor end
+    return false
+end
+
+
+    cFovGlow1 = Drawing.new("Circle")
+    cFovGlow1.NumSides = 120
+    cFovGlow1.Filled = true
+    cFovGlow1.ZIndex = 1
+
+    cFovGlow2 = Drawing.new("Circle")
+    cFovGlow2.NumSides = 120
+    cFovGlow2.Filled = true
+    cFovGlow2.ZIndex = 2
+
+    cFovGlow3 = Drawing.new("Circle")
+    cFovGlow3.NumSides = 120
+    cFovGlow3.Filled = true
+    cFovGlow3.ZIndex = 3
+
+    cFovBorder = Drawing.new("Circle")
+    cFovBorder.NumSides = 120
+    cFovBorder.Filled = false
+    cFovBorder.ZIndex = 4
+    cFovBorder.Thickness = 2
+
+    cFovInner = Drawing.new("Circle")
+    cFovInner.NumSides = 80
+    cFovInner.Filled = false
+    cFovInner.ZIndex = 5
+
+    cFovDot = Drawing.new("Circle")
+    cFovDot.NumSides = 40
+    cFovDot.Filled = true
+    cFovDot.ZIndex = 6
+
+    local function hideCounterFov()
+        cFovGlow1.Visible = false
+        cFovGlow2.Visible = false
+        cFovGlow3.Visible = false
+        cFovBorder.Visible = false
+        cFovInner.Visible = false
+        cFovDot.Visible = false
+    end
+
+    local function hideEspFor(boxData, hpData, rankData)
+        if boxData then boxData.Box.Visible = false end
+        if hpData then
+            hpData.Bar.Visible = false
+            hpData.Bg.Visible = false
+        end
+        if rankData then rankData.rank.Visible = false end
+    end
+
+    RunService.PreRender:Connect(function()
+        local cam = workspace.CurrentCamera
+    if not cam then return end
+    local vpCenter = cam.ViewportSize / 2
+
+        if AimbotFOV then
+            AimbotFOV.Position = vpCenter
+            AimbotFOV.Radius = getgenv().AimbotConfig.FOVRadius
+            AimbotFOV.Visible = getgenv().AimbotConfig.ShowFOV
+            AimbotFOV.Color = getgenv().AimbotConfig.FOVColor or Color3.fromRGB(255, 255, 255)
+        end
+
+        local silentaimon = getgenv().silentaimon
+        if silentaimon == nil and _G then silentaimon = _G.silentaimon end
+        if silentaimon == nil and shared then silentaimon = shared.silentaimon end
+        if silentaimon == nil then silentaimon = false end
+
+        local silentaimonfov = getgenv().silentaimonfov
+        if silentaimonfov == nil and _G then silentaimonfov = _G.silentaimonfov end
+        if silentaimonfov == nil and shared then silentaimonfov = shared.silentaimonfov end
+        silentaimonfov = tonumber(silentaimonfov) or 10
+
+        local showsilentaimonfov = showsilentaimonfov
+        if showsilentaimonfov == nil and _G then showsilentaimonfov = _G.showsilentaimonfov end
+        if showsilentaimonfov == nil and shared then showsilentaimonfov = shared.showsilentaimonfov end
+        if showsilentaimonfov == nil then showsilentaimonfov = true end
+
+        local silentaimonfovcolor = silentaimonfovcolor
+        if silentaimonfovcolor == nil and _G then silentaimonfovcolor = _G.silentaimonfovcolor end
+        if silentaimonfovcolor == nil and shared then silentaimonfovcolor = shared.silentaimonfovcolor end
+        if typeof(silentaimonfovcolor) ~= "Color3" then
+            if typeof(silentaimonfovcolor) == "table" then
+                silentaimonfovcolor = silentaimonfovcolor.Value or silentaimonfovcolor.Color or Color3.fromRGB(255, 255, 255)
+            else
+                silentaimonfovcolor = Color3.fromRGB(255, 255, 255)
+            end
+        end
+
+        local wallCheckSilent = wallCheckSilent
+        if wallCheckSilent == nil and _G then wallCheckSilent = _G.wallCheckSilent end
+        if wallCheckSilent == nil and shared then wallCheckSilent = shared.wallCheckSilent end
+        wallCheckSilent = wallCheckSilent == true
+
+        local cfg = {
+            Enabled   = silentaimon,
+            FOVRadius = silentaimonfov,
+            ShowFOV   = showsilentaimonfov,
+            FOVColor  = silentaimonfovcolor,
+            WallCheck = wallCheckSilent,
+        }
+
+        if FOV then
+            FOV.Position = vpCenter
+            FOV.Radius   = cfg.FOVRadius
+            FOV.Visible  = (cfg.Enabled == true and cfg.ShowFOV == true)
+            FOV.Color    = cfg.FOVColor
+        end
+
+        if counterfov == true then
+            local target2dpos, onScreen = vpCenter, false
+            local ct = cachedClosest
+            if ct and ct.Parent and ct.Parent:FindFirstChild("HumanoidRootPart") then
+                local sp = Camera:WorldToViewportPoint(ct.Position)
+                if sp and sp.Z > 0 then
+                    target2dpos = Vector2.new(sp.X, sp.Y)
+                    onScreen = true
+                end
+            end
+
+            local pos = (counterfovpos == "Target" and onScreen) and target2dpos or vpCenter
+            local colA = counterfovcolor or Color3.fromRGB(255, 255, 255)
+            local colB = counterfovcolor2 or Color3.fromRGB(120, 200, 255)
+            local colC = counterfovcolor3 or Color3.fromRGB(255, 90, 90)
+            local bCol = counterfovbordercolor or Color3.fromRGB(0, 0, 0)
+            local alpha = counterfovalphatransparency or 1
+            local baseRadius = counterfovsize or 10
+
+            local finalColor = colA
+            if counterfovgradient and os.clock() - (lastGradTick or 0) > 0.05 then
+                lastGradTick = os.clock()
+                local t = os.clock() * (counterfovspinspeed or 0.5)
+                local mix = (math.sin(t) + 1) / 2
+                if onScreen then
+                    finalColor = colB:Lerp(colC, mix)
+                else
+                    finalColor = colA:Lerp(colB, mix)
+                end
+            elseif onScreen then
+                finalColor = colB
+            end
+
+            local glowOn    = counterfovglow ~= false
+            local glowScale = counterfovglowsize or 5
+
+            if glowOn then
+                cFovGlow1.Position = pos
+                cFovGlow1.Radius = baseRadius * 0.85 + glowScale
+                cFovGlow1.Color = finalColor
+                cFovGlow1.Transparency = 0.2 * alpha
+                cFovGlow1.Visible = true
+
+                cFovGlow2.Position = pos
+                cFovGlow2.Radius = baseRadius * 0.92 + glowScale * 0.6
+                cFovGlow2.Color = finalColor
+                cFovGlow2.Transparency = 0.15 * alpha
+                cFovGlow2.Visible = true
+
+                cFovGlow3.Position = pos
+                cFovGlow3.Radius = baseRadius * 0.98 + glowScale * 0.3
+                cFovGlow3.Color = finalColor
+                cFovGlow3.Transparency = 0.1 * alpha
+                cFovGlow3.Visible = true
+            else
+                cFovGlow1.Visible = false
+                cFovGlow2.Visible = false
+                cFovGlow3.Visible = false
+            end
+
+            cFovBorder.Position = pos
+            cFovBorder.Radius = baseRadius * (counterfovbordersize or 1)
+            cFovBorder.Color = bCol
+            cFovBorder.Transparency = alpha
+            cFovBorder.Thickness = counterfovborderthickness or counterfovthickness or 2
+            cFovBorder.Visible = true
+
+            if counterfovinner then
+                cFovInner.Position = pos
+                cFovInner.Radius = math.max(1, baseRadius - (counterfovinnersize or 2))
+                cFovInner.Color = finalColor
+                cFovInner.Transparency = alpha
+                cFovInner.Thickness = 1
+                cFovInner.Visible = true
+            else
+                cFovInner.Visible = false
+            end
+
+            if counterfovdot then
+                cFovDot.Position = pos
+                cFovDot.Radius = counterfovdotsize or 2
+                cFovDot.Color = finalColor
+                cFovDot.Transparency = alpha
+                cFovDot.Visible = true
+            else
+                cFovDot.Visible = false
+            end
+        else
+            hideCounterFov()
+        end
+
+        local lastRankScanTick = lastRankScanTick or 0
+        local shouldUpdateRankData = false
+        if tick() - lastRankScanTick >= 0.2 then
+            lastRankScanTick = tick()
+            shouldUpdateRankData = true
+        end
+
+        local boxesOn          = settings.BoxesOn
+        local boxColor         = settings.BoxColor
+        local healthBarOn      = settings.HealthBarOn
+        local showTeammates    = settings.ShowTeammates == true
+        local teamBoxColor     = settings.TeamBoxColor
+        local teamHealthColor  = settings.TeamHealthColor
+
+        for Player, boxData in pairs(boxespcache) do
+            local hpData   = hpbarespcache[Player]
+            local rankData = rankespcache[Player]
+
+            local character      = Player.Character
+            local straw_rootPart = character and character:FindFirstChild("HumanoidRootPart")
+            local straw_head     = character and character:FindFirstChild("Head")
+            local straw_hum      = character and character:FindFirstChildOfClass("Humanoid")
+
+            local isLocal = (Player == LocalPlayer) or (Player.Name == LocalPlayer.Name)
+
+            if isLocal or not straw_rootPart or not straw_head or not straw_hum or straw_hum.Health <= 0 then
+                hideEspFor(boxData, hpData, rankData)
+                continue
+            end
+
+            local teammate = isTeammate(Player)
+            if teammate and not showTeammates then
+                hideEspFor(boxData, hpData, rankData)
+                continue
+            end
+
+            local cam = workspace.CurrentCamera
+            if not cam then
+                hideEspFor(boxData, hpData, rankData)
+                continue
+            end
+
+            local rootPos, onScreen = cam:WorldToViewportPoint(straw_rootPart.Position)
+            if not onScreen then
+                hideEspFor(boxData, hpData, rankData)
+                continue
+            end
+
+            local headPos   = cam:WorldToViewportPoint(straw_head.Position + Vector3.new(0, 0.5, 0))
+            local feetPos   = cam:WorldToViewportPoint(straw_rootPart.Position - Vector3.new(0, 3, 0))
+            local boxHeight = math.abs(headPos.Y - feetPos.Y)
+            local boxWidth  = boxHeight / 1.5
+
+            if boxesOn then
+                boxData.Box.Color = teammate and teamBoxColor or boxColor
+                boxData.Box.Size = Vector2.new(boxWidth, boxHeight)
+                boxData.Box.Position = Vector2.new(rootPos.X - boxWidth / 2, rootPos.Y - boxHeight / 2)
+                boxData.Box.Visible = true
+            else
+                boxData.Box.Visible = false
+            end
+
+            if healthBarOn and hpData then
+                local barX = rootPos.X - boxWidth / 2 - 4
+                local bottomY = rootPos.Y + boxHeight / 2
+                local pct = math.clamp(straw_hum.Health / straw_hum.MaxHealth, 0, 1)
+                hpData.Bg.From = Vector2.new(barX, bottomY)
+                hpData.Bg.To = Vector2.new(barX, bottomY - boxHeight)
+                hpData.Bg.Visible = true
+                hpData.Bar.From = Vector2.new(barX, bottomY)
+                hpData.Bar.To = Vector2.new(barX, bottomY - boxHeight * pct)
+                hpData.Bar.Color = teammate and teamHealthColor or Color3.fromHSV(pct * 0.33, 1, 1)
+                hpData.Bar.Visible = true
+            elseif hpData then
+                hpData.Bar.Visible = false
+                hpData.Bg.Visible = false
+            end
+
+            if rankData then
+                if rankespon == true then
+                    if shouldUpdateRankData or rankData.rank.Text == "" then
+                        local elo, rankName, rankColor = GetPlayerRankInfo(Player)
+                        rankData.rank.Text = rankName .. " [" .. tostring(elo) .. "]"
+                        rankData.rank.Color = rankColor
+                    end
+                    rankData.rank.Position = Vector2.new(rootPos.X, headPos.Y - 18)
+                    rankData.rank.Visible = true
+                else
+                    rankData.rank.Visible = false
+                end
+            end
+        end
+    end)
+            
+
+            --Waifu
+
+
+
+
+waifutalkingon = true
+
+waifusize = 400
+waifutransparency = 0
+waifuonlywhenmoving = false
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+
+local imageUrl = "https://raw.githubusercontent.com/straw4208/script-assets/main/insomniawaifu.png"
+local fileName = "insomniawaifu.png"
+local imageDownloaded = false
+
+local DialogueLines = {
+    Death = { 
+        "Awww, well get them next time!", "That was a cheap shot...", "Are you even trying?", 
+        "Ouch. That looked like it hurt.", "We should probably avoid that guy.", 
+        "Don't worry, I still believe in you.", "They got lucky. That's all.", 
+        "Maybe try dodging next time?", "I felt that one from here.", "Well... that happened."
+    },
+    Kill = { 
+        "Wow! Nice shot!", "Target eliminated.", "You're unstoppable!", "Clean Kill.", 
+        "They never stood a chance.", "That was beautiful.", "Keep it up!"
+    },
+    Hurt = { 
+        "Watch out!", "Hey, that hurt!", "Don't let them hit you!", "Pay attention!", 
+        "Ouch! Are you okay?", "That looked painful.", "Guard up!", "They're shooting at you!", 
+        "Move faster!", "I saw that."
+    },
+    Rage = { 
+        "Time to rage!","No mercy now.", "They asked for it.", 
+        "Show them what you're made of.","Let the chaos begin.", 
+        "No more playing around.", "Destroy them.", "Full power!"
+    },
+    Counter = { 
+        "Time to counter them.", "Let's see them try that again.",
+        "Two can play that game.",
+        "They won't know what hit them."
+    },
+    Join = { 
+        "Welcome back! Miss me?", "Ready to win this one?", "Let's get to work.", 
+        "I've been waiting for you.", "Fresh lobby, fresh targets.", "Time to dominate."
+    },
+    Taunt = { 
+        "Come on, is that all you got?", "Too slow!", "You're making this too easy.", 
+        "Is that your best?", "I've seen better.", "Boring.", "Try harder.", "Yawn."
+    }
+}
+
+local activeDialogueCooldown = false
+local lastDialogueTime = 0
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "InsomniaWaifuGui"
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+
+local Waifu = Instance.new("ImageLabel")
+Waifu.Name = "WaifuImage"
+Waifu.BackgroundTransparency = 1
+Waifu.Size = UDim2.new(0, waifusize, 0, waifusize)
+Waifu.AnchorPoint = Vector2.new(0.5, 0.5)
+Waifu.Position = UDim2.new(0.5, waifuxoffset, 0.5, waifuyoffset)
+Waifu.ImageTransparency = waifutransparency
+Waifu.Visible = false
+Waifu.Parent = ScreenGui
+
+local SpeechBubble = Instance.new("Frame")
+SpeechBubble.Name = "SpeechBubble"
+SpeechBubble.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+SpeechBubble.Size = UDim2.new(0, 450, 0, 80) 
+SpeechBubble.AnchorPoint = Vector2.new(0.5, 1)
+SpeechBubble.Position = UDim2.new(0.5, 0, 0, -20)
+SpeechBubble.Visible = false
+SpeechBubble.Parent = Waifu
+Instance.new("UICorner", SpeechBubble).CornerRadius = UDim.new(0, 8)
+
+local Tail = Instance.new("ImageLabel")
+Tail.BackgroundTransparency = 1
+Tail.Size = UDim2.new(0, 20, 0, 20)
+Tail.Position = UDim2.new(0.5, -10, 1, -5)
+Tail.Image = "rbxassetid://4177971686"
+Tail.ImageColor3 = Color3.fromRGB(255, 255, 255)
+Tail.Parent = SpeechBubble
+
+local BubbleText = Instance.new("TextLabel")
+BubbleText.Size = UDim2.new(1, -20, 1, -10)
+BubbleText.Position = UDim2.new(0, 10, 0, 5)
+BubbleText.BackgroundTransparency = 1
+BubbleText.Text = ""
+BubbleText.TextColor3 = Color3.fromRGB(0, 0, 0)
+BubbleText.Font = Enum.Font.GothamBold
+BubbleText.TextSize = 16
+BubbleText.TextWrapped = true
+BubbleText.Parent = SpeechBubble
+
+task.spawn(function()
+    if not isfile(fileName) then
+        local success, response = pcall(function() return game:HttpGet(imageUrl) end)
+        if success and response then
+            writefile(fileName, response)
+        else
+            warn("[Insomnia Waifu] Failed to download image.")
+            return
+        end
+    end
+
+    local assetSuccess, assetUrl = pcall(function() return getcustomasset(fileName) end)
+    if assetSuccess and assetUrl then
+        Waifu.Image = assetUrl
+        imageDownloaded = true
+    else
+        warn("[Insomnia Waifu] Failed to load custom asset.")
+    end
+end)
+
+
+function TriggerWaifuDialogue(text)
+    if not text or not waifutalkingon then return end
+    
+    local now = tick()
+    if now - lastDialogueTime < 2 then return end
+    lastDialogueTime = now
+    
+    BubbleText.Text = text
+    SpeechBubble.Visible = true
+    SpeechBubble.BackgroundTransparency = 0
+    Tail.ImageTransparency = 0
+    BubbleText.TextTransparency = 0
+    
+    task.delay(4, function()
+        local fadeInfo = TweenInfo.new(0.5)
+        TweenService:Create(SpeechBubble, fadeInfo, {BackgroundTransparency = 1}):Play()
+        TweenService:Create(Tail, fadeInfo, {ImageTransparency = 1}):Play()
+        TweenService:Create(BubbleText, fadeInfo, {TextTransparency = 1}):Play()
+        
+        task.delay(0.5, function()
+            SpeechBubble.Visible = false
+        end)
+    end)
+end
+
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+    local humanoid = char:WaitForChild("Humanoid")
+    
+    humanoid.Died:Connect(function()
+        local lines = DialogueLines.Death
+        TriggerWaifuDialogue(lines[math.random(1, #lines)])
+    end)
+    
+    humanoid.HealthChanged:Connect(function(newHealth)
+        if newHealth < humanoid.MaxHealth and newHealth > 0 then
+            if math.random(1, 100) <= 15 then 
+                local lines = DialogueLines.Hurt
+                TriggerWaifuDialogue(lines[math.random(1, #lines)])
+            end
+        end
+    end)
+end)
+
+function WaifuTriggerKill()
+    local lines = DialogueLines.Kill
+    TriggerWaifuDialogue(lines[math.random(1, #lines)])
+end
+
+function WaifuTriggerRage()
+    local lines = DialogueLines.Rage
+    TriggerWaifuDialogue(lines[math.random(1, #lines)])
+end
+
+function WaifuTriggerCounter()
+    local lines = DialogueLines.Counter
+    TriggerWaifuDialogue(lines[math.random(1, #lines)])
+end
+
+
+RunService.RenderStepped:Connect(function(dt)
+    if not imageDownloaded then
+        Waifu.Visible = false
+        return
+    end
+
+    local shouldShow = waifuenabled
+    
+    if shouldShow and waifuonlywhenmoving then
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            if hrp.AssemblyLinearVelocity.Magnitude < 2 then
+                shouldShow = false
+            end
+        else
+            shouldShow = false
+        end
+    end
+
+    Waifu.Visible = shouldShow
+
+    if shouldShow then
+        Waifu.Position = UDim2.new(0.5, WaifuXpos, 0.5, WaifuYpos)
+        
+        Waifu.Size = UDim2.new(0, waifusize, 0, waifusize)
+        Waifu.ImageTransparency = waifutransparency
+        
+        if SpeechBubble.Visible then
+            Tail.ImageTransparency = SpeechBubble.BackgroundTransparency
+            BubbleText.TextTransparency = SpeechBubble.BackgroundTransparency
+        end
+    end
+end)
+
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer      = Players.LocalPlayer
+
+local weaponCache  = setmetatable({}, { __mode = "k" })
+local weaponCacheAt = setmetatable({}, { __mode = "k" })
+local ragerFlags   = setmetatable({}, { __mode = "k" })
+
+local function isEnabled()
+    local v
+    pcall(function() v = targethudon end)
+    if v == nil then v = _G.targethudon end
+    if v == nil and shared ~= nil then v = shared.targethudon end
+    if v == nil then pcall(function() v = Library.Flags.TargetHud end) end
+    if v == nil then pcall(function() v = Library.Flags.targethudon end) end
+    if v == nil or v == false or v == "false" then return false end
+    return true
+end
+
+local function resolvePlayer(obj)
+    if typeof(obj) ~= "Instance" then return nil end
+    if obj:IsA("Player") then return obj end
+    local p = Players:GetPlayerFromCharacter(obj)
+    if p then return p end
+    if obj.Parent then
+        p = Players:GetPlayerFromCharacter(obj.Parent)
+        if p then return p end
+    end
+    return nil
+end
+
+local function isTeammate(obj)
+    local p = resolvePlayer(obj)
+    if not p then return false end
+    if p == LocalPlayer then return true end
+
+    for _, holder in ipairs({ getgenv(), _G }) do
+        local fn = holder.isTeammate
+        if type(fn) == "function" then
+            local ok, res = pcall(fn, p)
+            if ok then return res and true or false end
+        end
+    end
+
+    local myTeam = LocalPlayer.Team
+    if myTeam and p.Team then return p.Team == myTeam end
+    return false
+end
+
+local function getWeaponName(p)
+    if typeof(p) ~= "Instance" or not p:IsA("Player") then return "" end
+    local now = os.clock()
+    local cached = weaponCache[p]
+    if cached and (now - (weaponCacheAt[p] or 0)) < 1 then return cached end
+
+    local w = "unknown"
+    local vms = workspace:FindFirstChild("ViewModels")
+    if vms then
+        for _, m in ipairs(vms:GetChildren()) do
+            if m:IsA("Model") then
+                local split = m.Name:find(" - ", 1, true)
+                if split and m.Name:sub(1, split - 1) == p.Name then
+                    local found = m.Name:sub(split + 3)
+                    if found ~= "" then w = found break end
+                end
+            end
+        end
+    end
+    if w == "unknown" then
+        local char = p.Character
+        if char then
+            for _, c in ipairs(char:GetChildren()) do
+                if c:IsA("Tool") then w = c.Name break end
+            end
+        end
+    end
+    weaponCache[p] = w
+    weaponCacheAt[p] = now
+    return w
+end
+
+task.spawn(function()
+    if not LocalPlayer then return end
+
+    if _G.Straw_TargetHudGui then
+        pcall(function() _G.Straw_TargetHudGui:Destroy() end)
+        _G.Straw_TargetHudGui = nil
+    end
+    if _G.TargetHudConn then
+        pcall(function() _G.TargetHudConn:Disconnect() end)
+        _G.TargetHudConn = nil
+    end
+
+    local BORDER    = Color3.fromRGB(45, 45, 50)
+    local BG        = Color3.fromRGB(20, 20, 22)
+    local TEXT      = Color3.fromRGB(230, 230, 230)
+    local DIM       = Color3.fromRGB(130, 130, 135)
+    local WEP_COLOR = Color3.fromRGB(180, 180, 190)
+
+    local HP_GOOD = Color3.fromRGB(120, 200, 120)
+    local HP_MID  = Color3.fromRGB(230, 200, 100)
+    local HP_LOW  = Color3.fromRGB(220, 90, 90)
+
+    local RAGER_RED   = Color3.fromRGB(255, 60, 60)
+    local LEGIT_GREEN = Color3.fromRGB(100, 255, 100)
+
+    local W = 240
+    local H = 60
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "TargetHud"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 999
+
+    pcall(function()
+        gui.Parent = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui", 10)
+    end)
+    if not gui.Parent then pcall(function() gui.Parent = game:GetService("CoreGui") end) end
+    if not gui.Parent then
+        warn("[targethud] no valid parent")
+        return
+    end
+    _G.Straw_TargetHudGui = gui
+
+    local frame = Instance.new("Frame")
+    frame.Name = "Main"
+    frame.Size = UDim2.fromOffset(W, H)
+    frame.Position = UDim2.new(0.5, -W / 2, 0.65, 0)
+    frame.BackgroundColor3 = BG
+    frame.BackgroundTransparency = 0.1
+    frame.BorderSizePixel = 0
+    frame.Visible = false
+    frame.Active = true
+    frame.Parent = gui
+    _G.Straw_TargetHudFrame = frame
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 4)
+    corner.Parent = frame
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = BORDER
+    stroke.Thickness = 1
+    stroke.Transparency = 0.2
+    stroke.Parent = frame
+
+    local avatar = Instance.new("ImageLabel")
+    avatar.Size = UDim2.fromOffset(38, 38)
+    avatar.Position = UDim2.fromOffset(8, 8)
+    avatar.BackgroundColor3 = Color3.fromRGB(35, 35, 38)
+    avatar.BorderSizePixel = 0
+    avatar.Parent = frame
+    Instance.new("UICorner", avatar).CornerRadius = UDim.new(0, 4)
+
+    local nameLbl = Instance.new("TextLabel")
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.Position = UDim2.fromOffset(54, 6)
+    nameLbl.Size = UDim2.new(0, W - 62 - 72, 0, 16)
+    nameLbl.Font = Enum.Font.GothamMedium
+    nameLbl.TextSize = 13
+    nameLbl.TextColor3 = TEXT
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    nameLbl.Text = "None"
+    nameLbl.Parent = frame
+
+    local weaponLbl = Instance.new("TextLabel")
+    weaponLbl.BackgroundTransparency = 1
+    weaponLbl.AnchorPoint = Vector2.new(1, 0)
+    weaponLbl.Position = UDim2.new(1, -8, 0, 6)
+    weaponLbl.Size = UDim2.fromOffset(80, 16)
+    weaponLbl.Font = Enum.Font.GothamMedium
+    weaponLbl.TextSize = 11
+    weaponLbl.TextColor3 = WEP_COLOR
+    weaponLbl.TextXAlignment = Enum.TextXAlignment.Right
+    weaponLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    weaponLbl.Text = ""
+    weaponLbl.Parent = frame
+
+    local typeLbl = Instance.new("TextLabel")
+    typeLbl.BackgroundTransparency = 1
+    typeLbl.Position = UDim2.fromOffset(54, 24)
+    typeLbl.Size = UDim2.new(0.5, -62, 0, 12)
+    typeLbl.Font = Enum.Font.GothamBold
+    typeLbl.TextSize = 11
+    typeLbl.TextColor3 = LEGIT_GREEN
+    typeLbl.TextXAlignment = Enum.TextXAlignment.Left
+    typeLbl.Text = "Legit"
+    typeLbl.Parent = frame
+
+    local statusLbl = Instance.new("TextLabel")
+    statusLbl.BackgroundTransparency = 1
+    statusLbl.AnchorPoint = Vector2.new(1, 0)
+    statusLbl.Position = UDim2.new(1, -8, 0, 24)
+    statusLbl.Size = UDim2.new(0.5, -8, 0, 12)
+    statusLbl.Font = Enum.Font.Gotham
+    statusLbl.TextSize = 11
+    statusLbl.TextColor3 = DIM
+    statusLbl.TextXAlignment = Enum.TextXAlignment.Right
+    statusLbl.Text = ""
+    statusLbl.Parent = frame
+
+    local barBg = Instance.new("Frame")
+    barBg.Position = UDim2.fromOffset(54, 42)
+    barBg.Size = UDim2.new(0, W - 62 - 30, 0, 6)
+    barBg.BackgroundColor3 = Color3.fromRGB(40, 40, 44)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = frame
+    Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
+
+    local barFill = Instance.new("Frame")
+    barFill.Size = UDim2.fromScale(1, 1)
+    barFill.BackgroundColor3 = HP_GOOD
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+
+    local hpLbl = Instance.new("TextLabel")
+    hpLbl.BackgroundTransparency = 1
+    hpLbl.AnchorPoint = Vector2.new(1, 0.5)
+    hpLbl.Position = UDim2.new(1, -8, 0, 45)
+    hpLbl.Size = UDim2.fromOffset(30, 12)
+    hpLbl.Font = Enum.Font.GothamBold
+    hpLbl.TextSize = 11
+    hpLbl.TextColor3 = TEXT
+    hpLbl.TextXAlignment = Enum.TextXAlignment.Right
+    hpLbl.Text = "100"
+    hpLbl.Parent = frame
+
+    local dragging, dragStart, startPos, dragConn = false, nil, nil, nil
+
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            if dragConn then dragConn:Disconnect() dragConn = nil end
+            dragConn = input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if dragConn then dragConn:Disconnect() dragConn = nil end
+                end
+            end)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if not dragging or not dragStart or not startPos then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            local d = input.Position - dragStart
+            frame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + d.X,
+                startPos.Y.Scale, startPos.Y.Offset + d.Y
+            )
+        end
+    end)
+
+    local function hpColor(pct)
+        if pct > 0.5 then
+            return HP_MID:Lerp(HP_GOOD, (pct - 0.5) * 2)
+        end
+        return HP_LOW:Lerp(HP_MID, pct * 2)
+    end
+
+    local function validChar(char)
+        if typeof(char) ~= "Instance" or not char.Parent then return false end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then return false end
+        return true
+    end
+
+    local function getTargetChar()
+        local raw = getgenv().cachedTarget or getgenv().cachedClosest
+            or _G.cachedTarget or _G.cachedClosest
+
+        if typeof(raw) == "Instance" then
+            local char
+            if raw:IsA("Player") then
+                char = raw.Character
+            elseif raw:IsA("Model") then
+                char = raw
+            elseif raw:IsA("BasePart") then
+                char = raw.Parent
+            end
+            if validChar(char) and not isTeammate(char) then return char end
+        end
+
+        local myChar = LocalPlayer.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        if not myRoot then return nil end
+
+        local closest, closestDist = nil, math.huge
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character and not isTeammate(plr) then
+                local char = plr.Character
+                local hum  = char:FindFirstChildOfClass("Humanoid")
+                local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+                if hum and hum.Health > 0 and head then
+                    local dist = (head.Position - myRoot.Position).Magnitude
+                    if dist < closestDist then
+                        closestDist = dist
+                        closest = char
+                    end
+                end
+            end
+        end
+        return closest
+    end
+
+    local lastChar = nil
+
+    _G.TargetHudConn = RunService.RenderStepped:Connect(function()
+        if not isEnabled() then
+            if frame.Visible then frame.Visible = false end
+            lastChar = nil
+            return
+        end
+
+        local char = getTargetChar()
+        if not validChar(char) then
+            if frame.Visible then frame.Visible = false end
+            lastChar = nil
+            return
+        end
+
+        frame.Visible = true
+
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart")
+        local plr  = Players:GetPlayerFromCharacter(char)
+
+        if char ~= lastChar then
+            lastChar = char
+            if plr then
+                local dn = plr.DisplayName
+                if not dn or dn == "" then dn = plr.Name end
+                nameLbl.Text = dn
+                avatar.Image = ("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"):format(plr.UserId)
+            else
+                nameLbl.Text = char.Name
+                avatar.Image = ""
+            end
+            weaponLbl.Text = plr and getWeaponName(plr) or ""
+            ragerFlags[char] = nil
+        end
+
+        if plr then
+            weaponLbl.Text = getWeaponName(plr)
+        end
+
+        local pct = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+        barFill.Size = UDim2.fromScale(pct, 1)
+        barFill.BackgroundColor3 = hpColor(pct)
+        hpLbl.Text = tostring(math.floor(hum.Health + 0.5))
+
+        local isRager  = false
+        local ragerType = "Legit"
+
+        if plr and ragerFlags[char] then
+            isRager = true
+            ragerType = ragerFlags[char]
+        elseif root then
+            local pos = root.Position
+            if math.abs(pos.Y) > 5000 or math.abs(pos.X) > 100000 or math.abs(pos.Z) > 100000 then
+                isRager = true
+                ragerType = "Rager [Void]"
+            elseif root.AssemblyAngularVelocity.Magnitude > 50 then
+                isRager = true
+                ragerType = "Rager [Spin]"
+            end
+            if isRager then ragerFlags[char] = ragerType end
+        end
+
+        typeLbl.Text = ragerType
+        typeLbl.TextColor3 = isRager and RAGER_RED or LEGIT_GREEN
+
+        local myChar = LocalPlayer.Character
+        local myHum  = myChar and myChar:FindFirstChildOfClass("Humanoid")
+        if myHum and myHum.Health > 0 then
+            local diff = myHum.Health - hum.Health
+            if diff > 0 then
+                statusLbl.Text = "Winning"
+                statusLbl.TextColor3 = HP_GOOD
+            elseif diff < 0 then
+                statusLbl.Text = "Losing"
+                statusLbl.TextColor3 = HP_LOW
+            else
+                statusLbl.Text = "Even"
+                statusLbl.TextColor3 = DIM
+            end
+        else
+            statusLbl.Text = ""
+        end
+    end)
+end)
+
+
+        do
+            local RS      = game:GetService("RunService")
+            local LIGHT   = game:GetService("Lighting")
+            local PLAYERS = game:GetService("Players")
+            local SND     = game:GetService("SoundService")
+            local DEBRIS  = game:GetService("Debris")
+            local PLR     = PLAYERS.LocalPlayer
+
+        local SOUND_IDS = {
+            neverlose = "rbxassetid://6607204501",
+            gamesense = "rbxassetid://4817809188",
+            skeet     = "rbxassetid://5447626464",
+            rust      = "rbxassetid://5043539486",
+            bell      = "rbxassetid://6534947240",
+            bubble    = "rbxassetid://6534947588",
+            fatality  = "rbxassetid://6607113255",
+            baimware  = "rbxassetid://3124331820",
+            cod       = "rbxassetid://5952120301",
+            osu       = "rbxassetid://7149255551",
+            tf2       = "rbxassetid://2868331684",
+            tf2_crit  = "rbxassetid://296102734",
+            minecraft = "rbxassetid://4018616850",
+            laser     = "rbxassetid://130797915",
+            rifk      = "rbxassetid://9102080552",
+            primordial = "rbxassetid://9120386436",
+            click     = "rbxassetid://6042053626",
+            pop       = "rbxassetid://9114487369",
+            punch     = "rbxassetid://3932505023",
+            zap       = "rbxassetid://4764903165",
+            bonk      = "rbxassetid://5062140138",
+            lobotomy  = "rbxassetid://18735403020",
+        }
+
+
+            local function playSound(id, vol, speed)
+                if not id or id == "" then return end
+                local s = Instance.new("Sound")
+                s.SoundId = id
+                s.Volume = math.clamp(vol or 0.3, 0, 10)
+                s.PlaybackSpeed = speed or 1
+                s.Parent = SND
+                s:Play()
+                DEBRIS:AddItem(s, 5)
+            end
+
+            local function isLocalFighter(fighter)
+                if not fighter then return false end
+                return fighter.IsLocalPlayer == true or fighter.Player == PLR
+            end
+
+            local function isLocalItem(self)
+                if not self then return false end
+                local ci = self.ClientItem or self
+                local fighter = ci and ci.ClientFighter
+                return isLocalFighter(fighter)
+            end
+
+
+
+    local UIS = game:GetService("UserInputService")
+    local ch, chOutline = {}, {}
+    local chDot, chDotOutline
+
+    local function getLine(pool, i)
+        if not Drawing then return nil end
+        if not pool[i] then
+            pool[i] = Drawing.new("Line")
+            pool[i].Thickness = 1
+        end
+        return pool[i]
+    end
+
+    local function hideAll()
+        for _, l in pairs(ch)        do l.Visible = false end
+        for _, l in pairs(chOutline) do l.Visible = false end
+        if chDot        then chDot.Visible        = false end
+        if chDotOutline then chDotOutline.Visible = false end
+    end
+
+    RS.RenderStepped:Connect(function()
+        local cam = workspace.CurrentCamera
+
+        local menuOpen = getgenv().InstanceIsMenuOpen and getgenv().InstanceIsMenuOpen()
+
+        if not (crosshairon and cam) or menuOpen then
+            hideAll()
+            return
+        end
+
+        local center
+        if crosshairmode == "mouse" then
+            local m = UIS:GetMouseLocation()
+            center = Vector2.new(m.X, m.Y)
+        else
+            center = cam.ViewportSize / 2
+        end
+
+        local scale = 1
+        if crosshairpulse then
+            local t = (math.sin(tick() * (crosshairpulsespeed or 2) * math.pi) + 1) * 0.5
+            scale = 0.85 + 0.30 * t
+        end
+
+        local len   = (crosshairlength    or 10) * scale
+        local gap   = (crosshairgap       or  5) * scale
+        local thick =  crosshairthickness or  2
+        local col   =  crosshaircolor     or Color3.fromRGB(255, 255, 255)
+        local oCol  =  crosshairoutlinecolor or Color3.fromRGB(0, 0, 0)
+        local oThick = thick + 1.5
+
+        local rotRad = 0
+        if crosshairspin then
+            rotRad = math.rad((tick() * 360 * (crosshairspinspeed or 1)) % 360)
+        end
+        local cos, sin = math.cos(rotRad), math.sin(rotRad)
+
+        local dirs = {
+            Vector2.new(0, -1), Vector2.new(1, 0),
+            Vector2.new(0,  1), Vector2.new(-1, 0),
+        }
+
+        for i, d in ipairs(dirs) do
+            local rd   = Vector2.new(d.X * cos - d.Y * sin, d.X * sin + d.Y * cos)
+            local from = center + rd * gap
+            local to   = center + rd * (gap + len)
+
+            if crosshairoutline then
+                local o = getLine(chOutline, i)
+                if o then
+                    o.From, o.To       = from, to
+                    o.Color            = oCol
+                    o.Thickness        = oThick
+                    o.Visible          = true
+                end
+            elseif chOutline[i] then
+                chOutline[i].Visible = false
+            end
+
+            local l = getLine(ch, i)
+            if l then
+                l.From, l.To    = from, to
+                l.Color         = col
+                l.Thickness     = thick
+                l.Visible       = true
+            end
+        end
+
+        if crosshairdot then
+            if not chDot then
+                chDot = Drawing.new("Circle")
+                chDot.Filled     = true
+                chDot.NumSides   = 16
+                chDot.Thickness  = 1
+            end
+            chDot.Position      = center
+            chDot.Radius        = crosshairdotsize or 2
+            chDot.Color         = col
+            chDot.Transparency  = 1
+            chDot.Visible       = true
+
+            if crosshairoutline then
+                if not chDotOutline then
+                    chDotOutline = Drawing.new("Circle")
+                    chDotOutline.Filled    = false
+                    chDotOutline.NumSides  = 16
+                end
+                chDotOutline.Position      = center
+                chDotOutline.Radius        = (crosshairdotsize or 2) + 1.5
+                chDotOutline.Color         = oCol
+                chDotOutline.Transparency  = 1
+                chDotOutline.Visible       = true
+            elseif chDotOutline then
+                chDotOutline.Visible = false
+            end
+        else
+            if chDot        then chDot.Visible        = false end
+            if chDotOutline then chDotOutline.Visible = false end
+        end
+    end)
+
+            local vmPivot = setmetatable({}, {__mode="k"})
+            local vmPart  = setmetatable({}, {__mode="k"})
+
+            local function getVMs()
+                local out = {}
+                local folder = workspace:FindFirstChild("ViewModels")
+                if not folder then return out end
+                local prefix = PLR.Name .. " - "
+                for _, m in ipairs(folder:GetChildren()) do
+                    if m:IsA("Model") and m.Name:sub(1, #prefix) == prefix then
+                        table.insert(out, m)
+                    end
+                end
+                return out
+            end
+
+            task.spawn(function()
+                while true do
+                    RS.Heartbeat:Wait()
+                    local anyActive = vmresizeon or vmoffseton
+                    local vms = getVMs()
+
+                    if not anyActive then
+                        for p, o in pairs(vmPart) do
+                            if p.Parent then
+                                pcall(function()
+                                    p.Size = o.Size
+                                    p.CFrame = o.CFrame
+                                end)
+                            end
+                        end
+                        table.clear(vmPart)
+                        for m, pv in pairs(vmPivot) do
+                            if m.Parent then pcall(function() m:PivotTo(pv) end) end
+                        end
+                        table.clear(vmPivot)
+                        task.wait(0.2)
+                        continue
+                    end
+
+                    local ox, oy, oz = vmoffsetx or 0, vmoffsety or 0, vmoffsetz or 0
+
+                    for _, vm in ipairs(vms) do
+                        if vmresizeon then
+                            local size = vmresizesize or 1
+                            local pivot = vmPivot[vm]
+                            if not pivot then pivot = vm:GetPivot() vmPivot[vm] = pivot end
+                            for _, p in ipairs(vm:GetDescendants()) do
+                                if p:IsA("BasePart") then
+                                    vmPart[p] = vmPart[p] or {Size=p.Size, CFrame=p.CFrame}
+                                    local o = vmPart[p]
+                                    if o.Size and o.CFrame then
+                                        local rel = pivot:ToObjectSpace(o.CFrame)
+                                        p.Size = o.Size * size
+                                        p.CFrame = pivot * CFrame.new(rel.Position * size) * (rel - rel.Position)
+                                    end
+                                end
+                            end
+                        end
+
+                        if vmoffseton then
+                            local pivot = vmPivot[vm]
+                            if not pivot then pivot = vm:GetPivot() vmPivot[vm] = pivot end
+                            pcall(function() vm:PivotTo(pivot * CFrame.new(ox, oy, oz)) end)
+                        end
+                    end
+                end
+            end)
+
+            task.spawn(function()
+                local ok, gun = pcall(function()
+                    return require(PLR.PlayerScripts.Modules.ItemTypes.Gun)
+                end)
+                if not ok or type(gun) ~= "table" then return end
+
+                if type(gun._Tracers) == "function" then
+                    local old = gun._Tracers
+                    gun._Tracers = function(self, data, ...)
+                        if tracerson and isLocalItem(self) and type(data) == "table" then
+                            task.spawn(function()
+                                local muzzle
+                                pcall(function()
+                                    local ci = self.ClientItem or self
+                                    local f = ci and ci.ClientFighter
+                                    local item = f and f.EquippedItem
+                                    if item and item.ViewModel and item.ViewModel.GetMuzzlePosition then
+                                        muzzle = item.ViewModel:GetMuzzlePosition()
+                                    end
+                                end)
+                                if not muzzle then
+                                    local cam = workspace.CurrentCamera
+                                    muzzle = cam and cam.CFrame.Position
+                                end
+                                local color = tracercolor or Color3.fromRGB(97,131,255)
+                                local width = tracerwidth or 0.35
+                                local function beam(fromP, toP)
+                                    if not fromP or not toP or (toP - fromP).Magnitude < 1 then return end
+                                    local p0 = Instance.new("Part")
+                                    p0.Anchored = true p0.CanCollide = false p0.CanQuery = false p0.CanTouch = false
+                                    p0.Transparency = 1 p0.Size = Vector3.new(0.1,0.1,0.1) p0.Position = fromP
+                                    p0.Parent = workspace
+                                    local p1 = p0:Clone() p1.Position = toP p1.Parent = workspace
+                                    local a0 = Instance.new("Attachment", p0)
+                                    local a1 = Instance.new("Attachment", p1)
+                                    local b = Instance.new("Beam")
+                                    b.Attachment0 = a0 b.Attachment1 = a1
+                                    b.Width0 = width b.Width1 = width * 0.3
+                                    b.LightEmission = 1 b.Brightness = 8
+                                    b.FaceCamera = true
+                                    b.Color = ColorSequence.new(color)
+                                    b.Parent = p0
+                                    DEBRIS:AddItem(p0, 1)
+                                    DEBRIS:AddItem(p1, 1)
+                                end
+                                local rays = data.RaycastResults or data.Rays or data.Raycasts
+                                if type(rays) == "table" then
+                                    for _, r in ipairs(rays) do
+                                        beam(r.StartPosition or muzzle, r.Position or r.EndPosition)
+                                    end
+                                else
+                                    beam(muzzle, data.Position or data.EndPosition or data.HitPosition)
+                                end
+                            end)
+                        end
+                        return old(self, data, ...)
+                    end
+                end
+
+                if type(gun.StartShooting) == "function" then
+                    local old = gun.StartShooting
+                    gun.StartShooting = function(self, ...)
+                        local res = {old(self, ...)}
+                        if shootsoundon and isLocalItem(self) then
+                            local key = shootsoundid or "neverlose"
+                            playSound(SOUND_IDS[key], shootsoundvolume or 0.3)
+                        end
+                        return unpack(res)
+                    end
+                end
+            end)
+
+            task.spawn(function()
+                local ok, vm = pcall(function()
+                    return require(PLR.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.ClientItem.ClientViewModel)
+                end)
+                if not ok or type(vm) ~= "table" or type(vm.PlayHitmarkerSound) ~= "function" then return end
+                local old = vm.PlayHitmarkerSound
+                vm.PlayHitmarkerSound = function(self, ...)
+                    if hitsoundon and isLocalItem(self) then
+                        local key = hitsoundid or "neverlose"
+                        playSound(SOUND_IDS[key], hitsoundvolume or 0.5)
+                    end
+                    return old(self, ...)
+                end
+            end)
+
+local Lighting = game:GetService("Lighting")
+
+local SKY = {
+	["Afternoon"]                   = {600830446, 600831635, 600832720, 600886090, 600833862, 600835177},
+	["Space"]                       = {149397684, 149397686, 149397688, 149397692, 149397697, 149397702},
+	["Classic"]                     = {17508776627},
+	["Cloudy"]                      = {591058823, 591059876, 591058104, 591057861, 591057625, 591059642},
+	["Storm"]                       = {570557514, 570557775, 570557559, 570557620, 570557672, 570557727},
+	["Dawn"]                        = {1417494030, 1417494146, 1417494253, 1417494402, 1417494499, 1417494643},
+	["Dusk"]                        = {264908339, 264907909, 264909420, 264909758, 264908886, 264907379},
+	["Earth"]                       = {6444884337, 6444884785},
+	["Milky Way"]                   = {159454299, 159454296, 159454293, 159454286, 159454300, 159454288},
+	["Jungle"]                      = 214253616,
+	["Mountains"]                   = {452457785, 452457806, 452457839, 452457866, 452457896, 452457928},
+	["Night"]                       = {12064121, 12064152, 12064107, 12064115, 12063984, 12064131},
+	["Ocean"]                       = {150335574, 150335585, 150335628, 150335620, 150335610, 150335642},
+	["Redshift"]                    = {401664839, 401664862, 401664960, 401664881, 401664901, 401664936},
+	["Solid Black"]                 = 4696746436,
+	["White"]                       = 113702878,
+	["Overcast Clouds"]             = {111906627292355},
+	["Pink"]                        = {8202961731},
+	["Starry night"]                = {911025794},
+	["Verity"]                      = {85873894215784},
+	["Sword Fights on the Heights"] = {1012890, 1012891, 1012887, 1012889, 1012888, 1014449},
+	["GreenHaze"]                   = {160193458, 160193466, 160193461, 160193404, 160193469, 160193463},
+	["Space2"]                      = {11844053742, 11844069700, 11844067209, 11844076072, 11844063543, 11844058446},
+	["PinkMountains"]               = {160188588, 160188614, 160188609, 160188495, 160188589, 160188597},
+	["Valentines"]                  = {11427771954, 11427770685, 11427769401, 11427769401, 11427769401, 11427769401},
+	["PinkArt"]                     = {79190209626172, 78865378050055, 104560113223878, 71607054149497, 80395333901607, 87570388049514},
+	["PurplePlanet"]                = {16262366016, 16262358026, 16262360469, 16262356578, 16262362003, 16262363873},
+	["Blizzard"]                    = {16653228333, 16653222701, 16653224051, 16653221738, 16653225849, 16653227200},
+	["Winter"]                      = {155674931, 155674246, 155657609, 155657655, 155657671, 155657619},
+	["FlamingSunset"]               = {415688354, 415688193, 415688242, 415688378, 415688310, 415688274},
+	["Mountains2"]                  = {15359412677, 15359411132, 15359412131, 15359410490, 15359411633, 15359417656},
+	["FPSBoost"]                    = {11457548274, 11457548274, 11457548274, 11457548274, 11457548274, 11457548274},
+	["AestheticMountains"]          = {15470207755, 15470151245, 15470200128, 15470198023, 15470202648, 15470204862},
+	["BetterNight3"]                = {2670644331, 2670643365, 2670643214, 2670643994, 2670643070, 2670644173},
+	["Galaxy2"]                     = {14164405298, 14164386126, 14164389230, 14164368678, 14164398493, 14164402782},
+	["Aesthetic3"]                  = {151165227, 151165197, 151165224, 151165214, 151165191, 151165206},
+	["PurpleSpace"]                 = {15983964246, 15983966825, 5260817288, 15983968922, 15983967420, 15983966246},
+	["Pink2"]                       = {271077958, 271077243, 271042556, 271042516, 271042310, 271042467},
+	["PurpleNight"]                 = {5084576400, 5260653793, 5260817288, 5260808177, 5260800833, 5260800833},
+	["Flame"]                       = {6286790025, 6286782353, 6286784186, 6286780109, 6286785801, 6286788245},
+	["Galaxy3"]                     = {14543371676, 14543358958, 14543257810, 14543264135, 14543275895, 14543280890},
+	["Storm2"]                      = {1618913654, 1618913943, 1618913244, 1618912481, 1618912849, 1618911568},
+	["Milkyway"]                    = {137817405681365, 108406529909981, 104400530594543, 129876530632297, 73372229972523, 87408857415924},
+	["PurpleClouds"]                = {570557727, 570557775, 570557559, 570557514, 570557620, 570557672},
+	["BlueClouds"]                  = {591059642, 591059876, 591058104, 591058823, 591057861, 591057625},
+	["BetterNight"]                 = {15470303050, 15470291746, 15470294431, 15470289121, 15470297162, 15470299887},
+	["Cloudy2"]                     = {4495867486, 4495864887, 4495865458, 4495864450, 4495866035, 4495866584},
+	["NetherWorld"]                 = {14365019327, 14365023350, 14365018399, 14365019002, 14365018705, 14365018143},
+	["NewYork"]                     = {11333967970, 11333969768, 11333964303, 11333973069, 11333971332, 11333982864},
+	["Purple2"]                     = {8107849791, 6444884785, 8107841671, 8107841671, 8107841671, 8107841671},
+	["FunnyStorm"]                  = {6280942402, 6280935347, 6280936575, 6280934001, 6280938749, 6280940989},
+	["Galaxy"]                      = {159454288, 159454296, 159454293, 159454299, 159454293, 159454293},
+	["BlueSpace"]                   = {16876552681, 16876543880, 16876546384, 16876541778, 16876548320, 16876550345},
+	["Purple3"]                     = {433274285, 433274194, 433274131, 433274085, 433274370, 433274429},
+	["Nebula2"]                     = {16932810138, 16932797813, 16932800523, 16932794531, 16932803722, 16932806825},
+	["Nebula"]                      = {5260824661, 5260653793, 5260817288, 5260808177, 5260800833, 5260811073},
+	["LunarNight"]                  = {187712111, 187712428, 187712836, 187713366, 187713755, 187714525},
+	["Purple"]                      = {8539981085, 8539981943, 8539981721, 8539982183, 8539981424, 8539980766},
+	["Hell"]                        = {11730857150, 11730842997, 11730849615, 11730840088, 11730852920, 11730855491},
+	["Nebula6"]                     = {16694204069, 16694190947, 16694194795, 16694187412, 16694197080, 16694200892},
+	["DarkishPink"]                 = {570555929, 570555964, 570555800, 570555736, 570555840, 570555882},
+	["RedNight"]                    = {401664936, 401664862, 401664960, 401664839, 401664881, 401664901},
+	["Space3"]                      = {166510114, 166510057, 166510116, 166509999, 166510092, 166510131},
+	["Afternoon2"]                  = {162001926, 161998893, 162001897, 162001887, 162001904, 162001919},
+	["Blue Space"]                  = {367149078, 367147970, 366731193, 366731024, 366731613, 366731514},
+	["Classic Roblox"]              = {11138465883, 11138453351, 11138458027, 11138450201, 11138460736, 11138463127},
+	["Cloudy3"]                     = {246480504, 246480523, 246480105, 246480323, 246480549, 246480565},
+	["Dusk2"]                       = {9778106496, 9778110864, 9778101192, 9778108979, 9778103329, 9778104889},
+	["Dawn2"]                       = {323478865, 323481190, 323480314, 323479840, 323480786, 323480131},
+	["Dark Skies"]                  = {149397702, 149397686, 149397697, 149397692, 149397684, 149397688},
+	["Earth2"]                      = {15753304473, 15753362674, 15753305823, 15753305495, 15753310707, 15753304774},
+	["Ethereal"]                    = {16823395515, 16823388586, 16823390254, 16823386986, 16823392344, 16823394120},
+	["Galaxy4"]                     = {2049518578, 2049519279, 2049519882, 2049520382, 2049522478, 2049521207},
+	["Heaven"]                      = {7951703855, 7951706908, 7951694757, 7951826533, 7951697216, 7951700251},
+	["Horizontal Milky Way"]        = {714276621, 714276541, 714276657, 714276643, 714276648, 714276638},
+	["Jungle2"]                     = {525546479, 525544628, 525548536, 525546178, 525550171, 525545319},
+	["Mountains3"]                  = {48015387, 48015300, 368388290, 368385273, 368390615, 368385190},
+	["Nebula3"]                     = {171448889, 171448902, 171448848, 171448875, 171448933, 171448925},
+	["Night2"]                      = {12064131, 12064152, 12064121, 12064107, 12063984, 12064115},
+	["Night Light"]                 = {171447068, 171447094, 171447041, 171447054, 171447128, 171447111},
+	["Ocean Sky"]                   = {11854708161, 11854687121, 11854693863, 11854686548, 11854696162, 11854698541},
+	["Pink Clouds"]                 = {271077958, 271077243, 271042556, 271042516, 271042310, 271042467},
+	["Red Dusk"]                    = {136208328681929, 123407860042117, 132624761762466, 85146619291315, 102069641249982, 136526747107728},
+	["Redshift2"]                   = {401664936, 401664862, 401664960, 401664839, 401664881, 401664901},
+	["Saturn"]                      = {1898736761, 1898727189, 1898722814, 1898724755, 1898729298, 1898741025},
+	["SFOTH"]                       = {1014449, 1012891, 1012887, 1012890, 1012889, 1012888},
+	["Smoke"]                       = {171410742, 171410748, 171410730, 171410736, 171410766, 171410755},
+	["SolidBlack2"]                 = {2013298, 2013298, 2013298, 2013298, 2013298, 2013298},
+	["Space4"]                      = {155441905, 155441905, 155441905, 155441905, 155441905, 155441905},
+	["Storm3"]                      = {171410789, 171410792, 171410775, 171410784, 171410807, 171410798},
+	["Sunset"]                      = {264907379, 264907909, 264909420, 264908339, 264909758, 264908886},
+	["Underworld"]                  = {171561009, 171561019, 171560968, 171560994, 171561065, 171561026},
+	["Vertical Milky Way"]          = {5559302033, 5559290893, 5559300879, 5559289158, 5559292825, 5559302989},
+	["White2"]                      = {321136141, 321136141, 321136141, 321136141, 321136141, 321136141},
+}
+
+local EMPTY_URLS = {"", "", "", "", "", ""}
+
+local function toId(v)
+	if v == nil or v == 0 or v == "" then
+		return ""
+	end
+	if type(v) == "string" and v:match("^rbxassetid://") then
+		return v
+	end
+	return "rbxassetid://" .. tostring(v)
+end
+
+local function buildUrls(def)
+	if def == nil then
+		return EMPTY_URLS
+	end
+	local raw
+	if type(def) == "number" or type(def) == "string" then
+		raw = {def, def, def, def, def, def}
+	elseif type(def) == "table" then
+		local n = #def
+		if n == 0 then
+			return EMPTY_URLS
+		elseif n == 1 then
+			local v = def[1]
+			raw = {v, v, v, v, v, v}
+		elseif n == 2 then
+			local a, b = def[1], def[2]
+			raw = {a, b, a, b, a, b}
+		elseif n >= 6 then
+			raw = {def[1], def[2], def[3], def[4], def[5], def[6]}
+		else
+			raw = {}
+			for i = 1, 6 do
+				raw[i] = def[((i - 1) % n) + 1]
+			end
+		end
+	else
+		return EMPTY_URLS
+	end
+	return {
+		toId(raw[1]),
+		toId(raw[2]),
+		toId(raw[3]),
+		toId(raw[4]),
+		toId(raw[5]),
+		toId(raw[6]),
+	}
+end
+
+local SKY_CACHE = {}
+for name, def in pairs(SKY) do
+	SKY_CACHE[name] = buildUrls(def)
+end
+local FALLBACK_URLS = SKY_CACHE["Afternoon"] or EMPTY_URLS
+
+local function getFlag(key, default)
+	local g = (type(getgenv) == "function" and getgenv()) or nil
+	if g and g[key] ~= nil then
+		return g[key]
+	end
+	if _G[key] ~= nil then
+		return _G[key]
+	end
+	local f = (type(getfenv) == "function" and getfenv()) or nil
+	if f and f[key] ~= nil then
+		return f[key]
+	end
+	return default
+end
+
+local env = (type(getgenv) == "function" and getgenv()) or nil
+if env and env._skyboxLoop then
+	pcall(task.cancel, env._skyboxLoop)
+	env._skyboxLoop = nil
+end
+
+local activeSky = nil
+local lastSignature = nil
+local lastLogged = nil
+local lastParented = false
+
+local function getOrCreateSky()
+	if activeSky then
+		local ok, parent = pcall(function()
+			return activeSky.Parent
+		end)
+		if ok and parent == Lighting then
+			return activeSky
+		end
+	end
+	local existing = Lighting:FindFirstChild("VizSky")
+	if existing and existing:IsA("Sky") then
+		activeSky = existing
+		return activeSky
+	end
+	local sky = Instance.new("Sky")
+	sky.Name = "VizSky"
+	sky.Parent = Lighting
+	activeSky = sky
+	return activeSky
+end
+
+local function clearOtherSkies(keepSky)
+	for _, child in ipairs(Lighting:GetChildren()) do
+		if child:IsA("Sky") and child ~= keepSky then
+			pcall(function()
+				child:Destroy()
+			end)
+		end
+	end
+end
+
+local function applyUrls(sky, urls)
+	return pcall(function()
+		sky.SkyboxBk = urls[1]
+		sky.SkyboxDn = urls[2]
+		sky.SkyboxFt = urls[3]
+		sky.SkyboxLf = urls[4]
+		sky.SkyboxRt = urls[5]
+		sky.SkyboxUp = urls[6]
+	end)
+end
+
+local loopThread = task.spawn(function()
+	while true do
+		local ok, err = pcall(function()
+			local enabled = not not getFlag("skyboxon", false)
+			local selectedName = tostring(getFlag("skyboxname", "Afternoon"))
+
+			local urls = EMPTY_URLS
+			local srcName = "OFF"
+
+			if enabled then
+				if SKY_CACHE[selectedName] then
+					urls = SKY_CACHE[selectedName]
+					srcName = selectedName
+				else
+					urls = FALLBACK_URLS
+					srcName = "Afternoon (fallback)"
+				end
+			end
+
+			local sky = getOrCreateSky()
+
+			if enabled then
+				clearOtherSkies(sky)
+			end
+
+			if enabled ~= lastParented then
+				lastParented = enabled
+				if enabled then
+					sky.Parent = Lighting
+					sky.Name = "VizSky"
+				else
+					sky.Parent = nil
+				end
+			end
+
+			local signature = tostring(enabled) .. "|" .. srcName .. "|" .. tostring(sky)
+			if signature ~= lastSignature then
+				local applyOk, applyErr = applyUrls(sky, urls)
+				local logKey = srcName .. "|" .. tostring(applyOk)
+				if logKey ~= lastLogged then
+					lastLogged = logKey
+					if not applyOk then
+						warn("[Skybox] FAILED:", tostring(applyErr), "src:", srcName)
+					end
+				end
+				if applyOk then
+					lastSignature = signature
+				end
+			end
+		end)
+		if not ok then
+			warn("[Skybox] loop error:", tostring(err))
+		end
+		task.wait((getFlag("skyboxon", false) and 1.0) or 2.0)
+	end
+end)
+
+if env then
+	env._skyboxLoop = loopThread
+end
+
+
+
+            local blurFx = LIGHT:FindFirstChild("VizBlur") or Instance.new("BlurEffect")
+            blurFx.Name = "VizBlur"
+            local origFOV
+
+            RS.RenderStepped:Connect(function()
+                local cam = workspace.CurrentCamera
+                if not cam then return end
+                if fovchangeron then
+                    if not origFOV then origFOV = cam.FieldOfView end
+                    cam.FieldOfView = fovvalue or 90
+                elseif origFOV then
+                    cam.FieldOfView = origFOV
+                    origFOV = nil
+                end
+                blurFx.Parent = bluron and LIGHT or nil
+                blurFx.Size = blurvalue or 0
+            end)
+
+            task.spawn(function()
+                local okF, Flashed = pcall(function()
+                    return require(PLR.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.FighterInterface.Flashed)
+                end)
+                if okF and Flashed and type(Flashed.Flash) == "function" then
+                    local old = Flashed.Flash
+                    Flashed.Flash = function(...)
+                        if antiflashon then return end
+                        return old(...)
+                    end
+                end
+
+                local okS, SmokeScreen = pcall(function()
+                    return require(PLR.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.FighterInterface.SmokeScreen)
+                end)
+                if okS and SmokeScreen and type(SmokeScreen.Update) == "function" then
+                    local old = SmokeScreen.Update
+                    SmokeScreen.Update = function(self, ...)
+                        if antismokeon then
+                            if self._smoke_cloud_spring then self._smoke_cloud_spring.Target = 0 end
+                            if self._smoke_cloud_cover then self._smoke_cloud_cover.Transparency = 1 end
+                            if self._smoke_cloud_dof then self._smoke_cloud_dof.Parent = nil end
+                            return
+                        end
+                        return old(self, ...)
+                    end
+                end
+            end)
+        end
+
+
+alwaysbackstabon      = alwaysbackstabon      or false
+    extendmeleerangeon    = extendmeleerangeon    or false
+    extendmeleerangevalue = extendmeleerangevalue or 10
+
+    if getgenv()._meleeCleanup then pcall(getgenv()._meleeCleanup) end
+
+    local Players    = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local Player     = Players.LocalPlayer
+
+    local State = {
+        stopped = false,
+        hb = nil,
+        processed = setmetatable({}, { __mode = "k" }),
+        desiredAngles = nil,
+        jointsOk = false,
+        jointsTable = nil,
+        originalJointsUpdate = nil,
+        camCtrl = nil,
+        camSetRot = nil,
+        lastApplied = nil,
+    }
+
+    getgenv()._meleeCleanup = function()
+        State.stopped = true
+        State.desiredAngles = nil
+        if State.hb then
+            pcall(function() State.hb:Disconnect() end)
+            State.hb = nil
+        end
+        if State.jointsOk and State.jointsTable and State.originalJointsUpdate then
+            pcall(function() State.jointsTable.Update = State.originalJointsUpdate end)
+            State.jointsOk = false
+        end
+    end
+
+    local TAU = math.pi * 2
+    local RS = game:GetService("ReplicatedStorage")
+    local compare = compareinstances or function(a, b) return a == b end
+
+    local function decodeCF(t)
+        return CFrame.new(t["\0"], t["\1"], t["\2"])
+            * CFrame.fromOrientation(t["\3"], t["\4"], t["\5"])
+    end
+
+    local function encodeCF(cf)
+        local rx, ry, rz = cf:ToOrientation()
+        return {
+            ["\0"] = cf.X, ["\1"] = cf.Y, ["\2"] = cf.Z,
+            ["\3"] = rx,   ["\4"] = ry,   ["\5"] = rz,
+        }
+    end
+
+    local function isMeleeSwing(a)
+        if type(a) ~= "table" then return false end
+        local dir = a["\1"]
+        if type(dir) ~= "table" then return false end
+        local cf = dir["\0"]
+        if type(cf) ~= "table" or type(cf["\0"]) ~= "number" then return false end
+        local sig = a["\2"]
+        return sig ~= nil and sig ~= true
+    end
+
+    local function sameEnv(p)
+        local me = Players.LocalPlayer
+        local a = me:GetAttribute("EnvironmentID")
+        if a == nil then return true end
+        local b = p:GetAttribute("EnvironmentID")
+        if b == nil then return true end
+        return a == b
+    end
+
+    local function isTeammate(p)
+        local me = Players.LocalPlayer
+        if p == me then return true end
+        if me.Team and p.Team and me.Team == p.Team then return true end
+        local a = me:GetAttribute("TeamID")
+        local b = p:GetAttribute("TeamID")
+        if a ~= nil and b ~= nil and a == b then return true end
+        return false
+    end
+
+    local function findEnemy(origin, maxDist)
+        local me = Players.LocalPlayer
+        local best, bestDist = nil, math.huge
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= me and not isTeammate(p) and sameEnv(p) then
+                local ch = p.Character
+                local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+                local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+                if hum and hrp and hum.Health > 0 then
+                    local d = (hrp.Position - origin).Magnitude
+                    if d < maxDist and d < bestDist then
+                        best = hrp
+                        bestDist = d
+                    end
+                end
+            end
+        end
+        return best
+    end
+
+    local MELEE_KEYS = {
+        "knife", "dagger", "blade", "sword", "katana",
+        "bat", "shield", "gunblade", "scythe", "axe", "spear",
+    }
+
+    local function isMeleeName(name)
+        local n = string.lower(name or "")
+        for _, k in ipairs(MELEE_KEYS) do
+            if string.find(n, k, 1, true) then return true end
+        end
+        return false
+    end
+
+    local function hasMeleeEquipped()
+        local ch = Players.LocalPlayer.Character
+        if not ch then return false end
+        for _, c in ipairs(ch:GetChildren()) do
+            if c:IsA("Tool") and isMeleeName(c.Name) then return true end
+        end
+        return false
+    end
+
+    pcall(function()
+        local ps = Player:FindFirstChild("PlayerScripts")
+        local ctrl = ps and ps:FindFirstChild("Controllers")
+        local cam = ctrl and ctrl:FindFirstChild("CameraController")
+        if cam then
+            local ok, mod = pcall(require, cam)
+            if ok and type(mod) == "table" then
+                State.camCtrl = mod
+                local mt = getmetatable(mod)
+                if mt and type(mt.__index) == "table" and type(mt.__index.SetRotation) == "function" then
+                    State.camSetRot = mt.__index.SetRotation
+                end
+            end
+        end
+    end)
+
+    local function setCameraRotation(pitch, yaw)
+        local cc = State.camCtrl
+        if not cc then return end
+        local rot = Vector2.new(pitch, yaw)
+        local setRot = State.camSetRot
+        if setRot then
+            pcall(function() coroutine.wrap(setRot)(cc, rot) end)
+        else
+            pcall(function() cc.Rotation = rot end)
+        end
+    end
+
+    local function installJointsHook()
+        local ps = Player:WaitForChild("PlayerScripts", 15)
+        local mods = ps and ps:WaitForChild("Modules", 15)
+        local crs = mods and mods:WaitForChild("ClientReplicatedClasses", 15)
+        local cfc = crs and crs:WaitForChild("ClientFighter", 15)
+        local cfchar = cfc and cfc:WaitForChild("ClientFighterCharacter", 15)
+        local joints = cfchar and cfchar:WaitForChild("Joints", 15)
+        if not joints then return false, "Joints module not found" end
+
+        local ok, JointsTable = pcall(require, joints)
+        if not ok or type(JointsTable) ~= "table" then
+            return false, "require(Joints) failed: " .. tostring(JointsTable)
+        end
+
+        local originalUpdate = JointsTable.Update
+        if type(originalUpdate) ~= "function" then
+            return false, "Joints.Update missing"
+        end
+
+        State.originalJointsUpdate = originalUpdate
+        State.jointsTable = JointsTable
+
+        JointsTable.Update = function(self, ...)
+            local args = table.pack(...)
+            if State.desiredAngles then
+                local ok2, cfcInst = pcall(function() return self.ClientFighterCharacter end)
+                local cfInst = ok2 and cfcInst and cfcInst.ClientFighter
+                if cfInst and cfInst.IsLocalPlayer then
+                    for i = 1, args.n do
+                        local state = args[i]
+                        if type(state) == "table" and (state.CameraRotationRaw ~= nil or state.CameraRotation ~= nil or state.Health ~= nil) then
+                            pcall(rawset, state, "CameraRotationRaw",
+                                Vector2.new(State.desiredAngles.X, State.desiredAngles.Y))
+                            pcall(rawset, state, "CameraRotation",
+                                Vector2.new(State.desiredAngles.X, State.desiredAngles.Y))
+                            break
+                        end
+                    end
+                end
+            end
+            return originalUpdate(self, table.unpack(args, 1, args.n))
+        end
+
+        State.jointsOk = true
+        return true, "hooked"
+    end
+
+    local jok, jmsg = installJointsHook()
+
+    local function intercept(argsTable)
+        if State.stopped then return end
+        if State.processed[argsTable] then return end
+        State.processed[argsTable] = true
+        task.delay(0.5, function() State.processed[argsTable] = nil end)
+
+        if not isMeleeSwing(argsTable) then return end
+        if not extendmeleerangeon then return end
+
+        local dir = argsTable["\1"]
+        local originPos = decodeCF(dir["\0"]).Position
+        local enemy = findEnemy(originPos, extendmeleerangevalue)
+        if enemy then
+            local redirect = encodeCF(
+                CFrame.new(enemy.Position) * CFrame.fromOrientation(-math.pi / 2, 0, 0)
+            )
+            dir["\0"] = redirect
+            dir["\1"] = redirect
+        end
+    end
+
+    local function matchesRS(v)
+        if typeof(v) ~= "Instance" then return false end
+        local ok, eq = pcall(compare, v, RS)
+        if ok and eq then return true end
+        if v == RS then return true end
+        if v.ClassName == "ReplicatedStorage" then return true end
+        return false
+    end
+
+    local function replaceRSInTable(upval)
+        local found = false
+        for k, v in pairs(upval) do
+            if matchesRS(v) then
+                local real = v
+                local realUseItem = real
+                    :WaitForChild("Remotes")
+                    :WaitForChild("Replication")
+                    :WaitForChild("Fighter")
+                    :WaitForChild("UseItem")
+                upval[k] = setmetatable({
+                    Remotes = { Replication = { Fighter = { UseItem = {
+                        FireServer = function(_, oid, tb, at, ...)
+                            intercept(at)
+                            realUseItem:FireServer(oid, tb, at, ...)
+                        end,
+                    } } } },
+                }, {
+                    __index = function(_, key)
+                        local ok, val = pcall(function() return real[key] end)
+                        if ok then return val end
+                        return nil
+                    end,
+                    __newindex = function(_, key, val)
+                        pcall(function() real[key] = val end)
+                    end,
+                })
+                found = true
+            end
+        end
+        return found
+    end
+
+    local function scanFn(fn)
+        if type(fn) ~= "function" then return false end
+        local i = 1
+        while true do
+            local ok, name, upval = pcall(debug.getupvalue, fn, i)
+            if not ok or name == nil then break end
+            if type(upval) == "table" then
+                if replaceRSInTable(upval) then return true end
+            end
+            i = i + 1
+        end
+        return false
+    end
+
+    local function scanProtos(fn, depth)
+        if depth > 3 or type(fn) ~= "function" then return false end
+        local ok, protos = pcall(debug.getprotos, fn)
+        if not ok or type(protos) ~= "table" then return false end
+        for k in pairs(protos) do
+            local proto
+            if type(k) == "number" then
+                local ok2, arr = pcall(debug.getproto, fn, k, true)
+                if ok2 and type(arr) == "table" then proto = arr[1] end
+            elseif type(k) == "function" then
+                proto = k
+            end
+            if type(proto) == "function" then
+                if scanFn(proto) then return true end
+                if scanProtos(proto, depth + 1) then return true end
+            end
+        end
+        return false
+    end
+
+    local function installUpvalueHook()
+        local ps = Player:WaitForChild("PlayerScripts", 15)
+        local mods = ps and ps:WaitForChild("Modules", 15)
+        local crs = mods and mods:WaitForChild("ClientReplicatedClasses", 15)
+        local cf = crs and crs:WaitForChild("ClientFighter", 15)
+        local cim = cf and cf:WaitForChild("ClientItem", 15)
+        if not cim then return false, "ClientItem module not found" end
+        local ok, ClientItem = pcall(require, cim)
+        if not ok or type(ClientItem) ~= "table" then
+            return false, "require(ClientItem) failed"
+        end
+        local input = ClientItem.Input
+        if type(input) ~= "function" then return false, "ClientItem.Input missing" end
+        if scanFn(input) then return true, "hooked ClientItem.Input upvalue" end
+        if scanProtos(input, 1) then return true, "hooked nested proto upvalue" end
+        return false, "ReplicatedStorage upvalue not found"
+    end
+
+    local uok, umsg = installUpvalueHook()
+
+    State.hb = RunService.RenderStepped:Connect(function()
+        if State.stopped then return end
+        if not alwaysbackstabon then
+            State.desiredAngles = nil
+            State.lastApplied = nil
+            return
+        end
+
+        local ch = Player.Character
+        if not ch then
+            State.desiredAngles = nil
+            return
+        end
+
+        local hrp = ch:FindFirstChild("HumanoidRootPart")
+        local hum = ch:FindFirstChildOfClass("Humanoid")
+        if not hrp or not hum or hum.Health <= 0 then
+            State.desiredAngles = nil
+            return
+        end
+
+        if not hasMeleeEquipped() then
+            State.desiredAngles = nil
+            return
+        end
+
+        local enemy = findEnemy(hrp.Position, 20)
+        if not enemy then
+            State.desiredAngles = nil
+            return
+        end
+
+        local enemyChar = enemy.Parent
+        local head = enemyChar and (enemyChar:FindFirstChild("HitboxHead") or enemyChar:FindFirstChild("Head"))
+        local src = (head and head.Parent and head) or enemy
+
+        local rx, ry = src.CFrame:ToOrientation()
+        rx = math.clamp(rx, -1.4, 1.4)
+
+        State.desiredAngles = { X = rx, Y = ry }
+
+        if not State.lastApplied
+            or math.abs(State.lastApplied.X - rx) > 0.0005
+            or math.abs(State.lastApplied.Y - ry) > 0.0005 then
+            State.lastApplied = { X = rx, Y = ry }
+            setCameraRotation(rx, ry)
+        end
+    end)
