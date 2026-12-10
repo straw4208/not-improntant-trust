@@ -2428,8 +2428,7 @@ RageBox:AddDropdown("RagebotPosition", {
 })
 
 
-local Players = game:GetService("Players")
-local Player = Players.LocalPlayer
+
 
 isTeammate = isTeammate or function(plr)
     if not plr or not Player then return false end
@@ -2440,31 +2439,8 @@ isTeammate = isTeammate or function(plr)
     return false
 end
 
-local function getClosestVoidedPlayer()
-    local closest, dist = nil, math.huge
-    local myRoot = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
-    if not myRoot then return nil end
-
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if not isTeammate(plr) and plr.Character then
-            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                local pos = hrp.Position
-                if math.abs(pos.X) > 5000 or math.abs(pos.Y) > 5000 or math.abs(pos.Z) > 5000 then
-                    local d = (myRoot.Position - pos).Magnitude
-                    if d < dist then
-                        dist = d
-                        closest = plr
-                    end
-                end
-            end
-        end
-    end
-    return closest
-end
-
 local function getTargetList()
-    local list = { "normal", "voided player" }
+    local list = { "Closest" }
     for _, plr in ipairs(Players:GetPlayers()) do
         if not isTeammate(plr) then
             list[#list + 1] = plr.Name
@@ -2475,25 +2451,17 @@ end
 
 local dropdown = RageBox:AddDropdown("Ragebottarget", {
     Values = getTargetList(),
-    Default = "normal",
+    Default = "Closest",
     Text = "Ragebot target",
     Callback = function(v)
-        if v == "normal" then
-            ragebotmode = "normal"
+        if v == "Closest" then
             ragebottarget = nil
-        elseif v == "voided player" then
-            ragebotmode = "custom"
-            ragebottarget = getClosestVoidedPlayer()
         else
             local plr = Players:FindFirstChild(v)
-            if plr then
-                ragebotmode = "custom"
-                ragebottarget = plr
-            else
-                ragebotmode = "normal"
-                ragebottarget = nil
-            end
+            ragebottarget = plr or nil
         end
+
+        cachedTarget = ragebottarget
         updateVoidspamUI()
     end,
 })
@@ -2516,12 +2484,12 @@ local function refresh()
 
     if ragebottarget and typeof(ragebottarget) == "Instance" then
         if ragebottarget:IsA("Player") and not ragebottarget.Parent then
-            ragebotmode = "normal"
             ragebottarget = nil
+            cachedTarget = nil
             if type(dropdown.SetValue) == "function" then
-                pcall(function() dropdown:SetValue("normal") end)
+                pcall(function() dropdown:SetValue("Closest") end)
             elseif type(dropdown.Set) == "function" then
-                pcall(function() dropdown:Set("normal") end)
+                pcall(function() dropdown:Set("Closest") end)
             end
         end
     end
