@@ -228,92 +228,101 @@ end
             shouldUpdateRankData = true
         end
 
-        local boxesOn          = settings.BoxesOn
-        local boxColor         = settings.BoxColor
-        local healthBarOn      = settings.HealthBarOn
-        local showTeammates    = settings.ShowTeammates == true
-        local teamBoxColor     = settings.TeamBoxColor
-        local teamHealthColor  = settings.TeamHealthColor
+local boxesOn          = settings.BoxesOn
+local boxColor         = settings.BoxColor
+local healthBarOn      = settings.HealthBarOn
+local showTeammates    = settings.ShowTeammates == true
+local teamBoxColor     = settings.TeamBoxColor
+local teamHealthColor  = settings.TeamHealthColor
 
-        for Player, boxData in pairs(boxespcache) do
-            local hpData   = hpbarespcache[Player]
-            local rankData = rankespcache[Player]
+if not boxespcache or type(boxespcache) ~= "table" then
+    boxespcache = {}
+end
+if not hpbarespcache or type(hpbarespcache) ~= "table" then
+    hpbarespcache = {}
+end
+if not rankespcache or type(rankespcache) ~= "table" then
+    rankespcache = {}
+end
 
-            local character      = Player.Character
-            local straw_rootPart = character and character:FindFirstChild("HumanoidRootPart")
-            local straw_head     = character and character:FindFirstChild("Head")
-            local straw_hum      = character and character:FindFirstChildOfClass("Humanoid")
+for Player, boxData in pairs(boxespcache) do
+    local hpData   = hpbarespcache[Player]
+    local rankData = rankespcache[Player]
 
-            local isLocal = (Player == LocalPlayer) or (Player.Name == LocalPlayer.Name)
+    local character      = Player.Character
+    local straw_rootPart = character and character:FindFirstChild("HumanoidRootPart")
+    local straw_head     = character and character:FindFirstChild("Head")
+    local straw_hum      = character and character:FindFirstChildOfClass("Humanoid")
 
-            if isLocal or not straw_rootPart or not straw_head or not straw_hum or straw_hum.Health <= 0 then
-                hideEspFor(boxData, hpData, rankData)
-                continue
+    local isLocal = (Player == LocalPlayer) or (Player.Name == LocalPlayer.Name)
+
+    if isLocal or not straw_rootPart or not straw_head or not straw_hum or straw_hum.Health <= 0 then
+        hideEspFor(boxData, hpData, rankData)
+        continue
+    end
+
+    local teammate = isTeammate(Player)
+    if teammate and not showTeammates then
+        hideEspFor(boxData, hpData, rankData)
+        continue
+    end
+
+    local cam = workspace.CurrentCamera
+    if not cam then
+        hideEspFor(boxData, hpData, rankData)
+        continue
+    end
+
+    local rootPos, onScreen = cam:WorldToViewportPoint(straw_rootPart.Position)
+    if not onScreen then
+        hideEspFor(boxData, hpData, rankData)
+        continue
+    end
+
+    local headPos   = cam:WorldToViewportPoint(straw_head.Position + Vector3.new(0, 0.5, 0))
+    local feetPos   = cam:WorldToViewportPoint(straw_rootPart.Position - Vector3.new(0, 3, 0))
+    local boxHeight = math.abs(headPos.Y - feetPos.Y)
+    local boxWidth  = boxHeight / 1.5
+
+    if boxesOn then
+        boxData.Box.Color = teammate and teamBoxColor or boxColor
+        boxData.Box.Size = Vector2.new(boxWidth, boxHeight)
+        boxData.Box.Position = Vector2.new(rootPos.X - boxWidth / 2, rootPos.Y - boxHeight / 2)
+        boxData.Box.Visible = true
+    else
+        boxData.Box.Visible = false
+    end
+
+    if healthBarOn and hpData then
+        local barX = rootPos.X - boxWidth / 2 - 4
+        local bottomY = rootPos.Y + boxHeight / 2
+        local pct = math.clamp(straw_hum.Health / straw_hum.MaxHealth, 0, 1)
+        hpData.Bg.From = Vector2.new(barX, bottomY)
+        hpData.Bg.To = Vector2.new(barX, bottomY - boxHeight)
+        hpData.Bg.Visible = true
+        hpData.Bar.From = Vector2.new(barX, bottomY)
+        hpData.Bar.To = Vector2.new(barX, bottomY - boxHeight * pct)
+        hpData.Bar.Color = teammate and teamHealthColor or Color3.fromHSV(pct * 0.33, 1, 1)
+        hpData.Bar.Visible = true
+    elseif hpData then
+        hpData.Bar.Visible = false
+        hpData.Bg.Visible = false
+    end
+
+    if rankData then
+        if rankespon == true then
+            if shouldUpdateRankData or rankData.rank.Text == "" then
+                local elo, rankName, rankColor = GetPlayerRankInfo(Player)
+                rankData.rank.Text = rankName .. " [" .. tostring(elo) .. "]"
+                rankData.rank.Color = rankColor
             end
-
-            local teammate = isTeammate(Player)
-            if teammate and not showTeammates then
-                hideEspFor(boxData, hpData, rankData)
-                continue
-            end
-
-            local cam = workspace.CurrentCamera
-            if not cam then
-                hideEspFor(boxData, hpData, rankData)
-                continue
-            end
-
-            local rootPos, onScreen = cam:WorldToViewportPoint(straw_rootPart.Position)
-            if not onScreen then
-                hideEspFor(boxData, hpData, rankData)
-                continue
-            end
-
-            local headPos   = cam:WorldToViewportPoint(straw_head.Position + Vector3.new(0, 0.5, 0))
-            local feetPos   = cam:WorldToViewportPoint(straw_rootPart.Position - Vector3.new(0, 3, 0))
-            local boxHeight = math.abs(headPos.Y - feetPos.Y)
-            local boxWidth  = boxHeight / 1.5
-
-            if boxesOn then
-                boxData.Box.Color = teammate and teamBoxColor or boxColor
-                boxData.Box.Size = Vector2.new(boxWidth, boxHeight)
-                boxData.Box.Position = Vector2.new(rootPos.X - boxWidth / 2, rootPos.Y - boxHeight / 2)
-                boxData.Box.Visible = true
-            else
-                boxData.Box.Visible = false
-            end
-
-            if healthBarOn and hpData then
-                local barX = rootPos.X - boxWidth / 2 - 4
-                local bottomY = rootPos.Y + boxHeight / 2
-                local pct = math.clamp(straw_hum.Health / straw_hum.MaxHealth, 0, 1)
-                hpData.Bg.From = Vector2.new(barX, bottomY)
-                hpData.Bg.To = Vector2.new(barX, bottomY - boxHeight)
-                hpData.Bg.Visible = true
-                hpData.Bar.From = Vector2.new(barX, bottomY)
-                hpData.Bar.To = Vector2.new(barX, bottomY - boxHeight * pct)
-                hpData.Bar.Color = teammate and teamHealthColor or Color3.fromHSV(pct * 0.33, 1, 1)
-                hpData.Bar.Visible = true
-            elseif hpData then
-                hpData.Bar.Visible = false
-                hpData.Bg.Visible = false
-            end
-
-            if rankData then
-                if rankespon == true then
-                    if shouldUpdateRankData or rankData.rank.Text == "" then
-                        local elo, rankName, rankColor = GetPlayerRankInfo(Player)
-                        rankData.rank.Text = rankName .. " [" .. tostring(elo) .. "]"
-                        rankData.rank.Color = rankColor
-                    end
-                    rankData.rank.Position = Vector2.new(rootPos.X, headPos.Y - 18)
-                    rankData.rank.Visible = true
-                else
-                    rankData.rank.Visible = false
-                end
-            end
+            rankData.rank.Position = Vector2.new(rootPos.X, headPos.Y - 18)
+            rankData.rank.Visible = true
+        else
+            rankData.rank.Visible = false
         end
-    end)
+    end
+end
             
 
             --Waifu
