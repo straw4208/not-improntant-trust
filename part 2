@@ -2513,15 +2513,16 @@ function doRagebot(dt)
 lastTargetUpdate = lastTargetUpdate + dt
 if lastTargetUpdate >= (TARGET_REFRESH_RATE or 0.1) then
     lastTargetUpdate = 0
-        if ragebotmode == "custom" and dropdown.Value == "voided player" then
-        local voided = getClosestVoidedPlayer()
-        if voided then
-            ragebottarget = voided
-        end
+    
+    if ragebottarget then
+        cachedTarget = ragebottarget
+    else
+        cachedTarget = GetClosestPlayer()
     end
     
-    cachedTarget = ragebottarget
-    if cachedTarget then g._counterLastTargetAt = now end
+    if cachedTarget then 
+        g._counterLastTargetAt = now 
+    end
 end
 
     local HUD = getHUD()
