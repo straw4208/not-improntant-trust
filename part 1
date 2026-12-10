@@ -2429,20 +2429,26 @@ RageBox:AddDropdown("RagebotPosition", {
 
 
 
-
-isTeammate = isTeammate or function(plr)
-    if not plr or not Player then return false end
-    if plr == Player then return true end
-    if Player.Team and plr.Team then
-        return plr.Team == Player.Team
+if type(getgenv().isTeammate) ~= "function" then
+    getgenv().isTeammate = function(plr)
+        if not plr or not Player then return false end
+        if plr == Player then return true end
+        if Player.Team and plr.Team then
+            return plr.Team == Player.Team
+        end
+        return false
     end
-    return false
 end
+
+local isTeammate = getgenv().isTeammate
 
 local function getTargetList()
     local list = { "Closest" }
     for _, plr in ipairs(Players:GetPlayers()) do
-        if not isTeammate(plr) then
+        local success, isTeam = pcall(function()
+            return isTeammate(plr)
+        end)
+        if success and not isTeam then
             list[#list + 1] = plr.Name
         end
     end
