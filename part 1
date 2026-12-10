@@ -1,0 +1,5050 @@
+--part 1
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+local primaryWeapons = {
+    "Assault Rifle", "Bow", "Burst Rifle", "Crossbow", "Distortion",
+    "Energy Rifle", "Flamethrower", "Grenade Launcher", "Gunblade",
+    "Minigun", "Paintball Gun", "Permafrost", "RPG", "Scepter",
+    "Shotgun", "Sniper", "Wildcat"
+}
+
+local secondaryWeapons = {
+    "Daggers", "Energy Pistols", "Exogun", "Flare Gun", "Glass Cannon",
+    "Handgun", "Revolver", "Shorty", "Slingshot", "Spray", "Uzi", "Warper"
+}
+
+local meleeWeapons = {
+    "Battle Axe", "Chainsaw", "Fists", "Glass Shard", "Katana",
+    "Knife", "Maul", "Riot Shield", "Scythe", "Spear", "Trowel"
+}
+
+local utilityWeapons = {
+    "Elixir", "Flashbang", "Freeze Ray", "Grappler", "Grenade",
+    "Holodome", "Jump Pad", "Medkit", "Molotov", "RNG Dice",
+    "Satchel", "Smoke Grenade", "Subspace Tripmine", "War Horn", "Warpstone"
+}
+
+
+
+
+
+
+                            Players = game:GetService("Players")
+                            Player = Players.LocalPlayer
+                            Workspace = game:GetService("Workspace")
+                            RunService = game:GetService("RunService")
+                            Camera = Workspace.CurrentCamera
+                            UserInputService = game:GetService("UserInputService")
+                            Lighting = game:GetService("Lighting")
+                            atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+                            character = Player.Character
+                            humanoid = Player:FindFirstChildOfClass("Humanoid")
+                            humanoidRootPart = nil
+                            CoreGui = game:GetService("CoreGui")
+                            SecureScreenContainer = (gethui and gethui()) or CoreGui
+
+                            animationTracks = {}
+                            VirtualInputManager = game:GetService("VirtualInputManager")
+                            CollectionService = game:GetService("CollectionService")
+                            ReplicatedStorage = game:GetService("ReplicatedStorage")
+                            Modules = ReplicatedStorage:WaitForChild("Modules", 15)
+                            Utility = nil
+                            
+
+                            if not atmosphere then
+                    atmosphere = Instance.new("Atmosphere")
+                    atmosphere.Parent = Lighting
+                end
+                            if Modules then
+                                utilModule = Modules:WaitForChild("Utility", 15)
+                                if utilModule then
+                                    success, result = pcall(function() return require(utilModule) end)
+                                    if success then Utility = result end
+                                end
+                            end
+
+                            if not Utility then
+                                warn("Insomnia | Utility module not loaded, continuing without it")
+                            end
+
+                            OriginalRaycast = Utility and Utility.Raycast or nil
+                            moveDirection = Vector3.zero
+                            flyBodyVelocity = nil
+                            Remotes = ReplicatedStorage:WaitForChild("Remotes", 15)
+
+                            if not Remotes then
+                                warn("Insomnia | Remotes never loaded, continuing without it")
+                            end
+
+                            activeAnimationTracks = {}
+                            isLoadingAnimations = false
+
+                            ANIMATION_IDS = {
+                                "rbxassetid://113977825055867",
+                                "rbxassetid://92129176254703",
+                                "rbxassetid://74035683932581",
+                                "rbxassetid://76510079095692",
+                                "rbxassetid://115951523870527",
+                                "rbxassetid://107728954756412"
+                            }
+
+                            ANIMATION_PRIORITIES = {
+                                Enum.AnimationPriority.Action,
+                                Enum.AnimationPriority.Action2,
+                                Enum.AnimationPriority.Action4,
+                                Enum.AnimationPriority.Action4,
+                                Enum.AnimationPriority.Action4,
+                                Enum.AnimationPriority.Action4
+                            }
+
+                            function loadAnimations(straw_char)
+                                if not straw_char or isLoadingAnimations then return end
+                                
+                                isLoadingAnimations = true
+                                character = straw_char
+                                
+                                task.spawn(function()
+                                    success, err = pcall(function()
+                                        currentHumanoid = straw_char:WaitForChild("Humanoid", 5)
+                                        currentRoot = straw_char:WaitForChild("HumanoidRootPart", 5)
+                                        
+                                        if not currentHumanoid or not currentRoot then 
+                                            isLoadingAnimations = false
+                                            return 
+                                        end
+                                        
+                                        humanoid = currentHumanoid
+                                        humanoidRootPart = currentRoot
+                                        
+                                        animator = currentHumanoid:FindFirstChildOfClass("Animator")
+                                        if not animator then
+                                            animator = currentHumanoid:WaitForChild("Animator", 5)
+                                        end
+                                        
+                                        if animator then
+                                            for _, track in pairs(activeAnimationTracks) do
+                                                if track and track.IsPlaying then
+                                                    pcall(function() track:Stop() end)
+                                                end
+                                            end
+                                            
+                                            activeAnimationTracks = {}
+                                            
+                                            for i, assetID in ipairs(ANIMATION_IDS) do
+                                                animObject = Instance.new("Animation")
+                                                animObject.AnimationId = assetID
+                                                
+                                                trackSuccess, track = pcall(function()
+                                                    return animator:LoadAnimation(animObject)
+                                                end)
+                                                
+                                                if trackSuccess and track then
+                                                    track.Looped = true
+                                                    track.Priority = ANIMATION_PRIORITIES[i] or Enum.AnimationPriority.Action
+                                                    activeAnimationTracks[i] = track
+                                                end
+                                                
+                                                animObject:Destroy()
+                                            end
+                                        end
+                                    end)
+                                    
+                                    if not success then
+                                        warn("Error loading animations: " .. tostring(err))
+                                    end
+                                    
+                                    isLoadingAnimations = false
+                                end)
+                            end
+
+                            Player.CharacterAdded:Connect(loadAnimations)
+
+                            if Player.Character then
+                                task.spawn(loadAnimations, Player.Character)
+                            end
+
+                            CameraController = require(Player:WaitForChild("PlayerScripts"):WaitForChild("Controllers"):WaitForChild("CameraController"))
+
+
+
+
+
+
+
+                                        --config
+                                        aimboton = false
+                                        aimbotfov = 10
+                                        showaimbotfov = false
+                                        silentaimon = false
+                                        silentaimonfov = 10
+                                        showsilentaimonfov = false
+                                        rageboton = false
+                                        voidspamon = false
+                                        antiaimon = false
+                                        walkspeedon = false
+                                        chamson = false
+                                        animationchanger = false
+                                        clickState = false
+                                        yFlip = false
+                                        aaFlip = false
+                                        fastattackon = false
+                                        nospreadon = false
+                                        chamHighlights = {}
+                                        oobbaitingon = false
+                                        v2oobbaitingon = false
+                                        Alwaysrareinspecton = false
+                                        InstantADSon = false
+                                        skinchangeron = false
+                                        flyEnabled = false
+                                        noclipEnabled = false
+                                        flyConnection = nil
+                                        noclipConnection = nil
+                                        flyBodyVelocity = nil
+                                        noequipcooldownon = false
+                                        wallCheckAim = false
+                                        wallCheckSilent = false
+                                        UnlockAllSkinson = false
+                                        norecoilon = false
+                                        autoAmmo = false
+                                        autoHealth = false
+                                        currentNoclipLoop = nil
+                                        boxespon = false
+                                        Straw_HttpService = game:GetService("HttpService")
+                                        AntiAimMode = 1
+                                        lastSmoothnessValue = 0.3
+                                        TriggerBoton = false
+                                        wallCheckTrigger = false
+                                        instadashgunblade = false
+                                        UEkilleron = false
+                                        undergroundY = nil
+                                        spamprint = false
+                                        ragebotmode = "normal"
+                                        undergroundon = false
+                                        countermode = "Underground"
+                                        counteron = false
+                                        autoshowon = true
+                                        thirdpersonenable = false
+                                        countertext = false
+                                        fullautoon = false
+                                        animationchangeron = false
+                                        animationchangermode = "Spinning"
+                                        antiAimYaw = 180
+                                        antiAimPitchMode = "look down"
+                                        antiAimCustomPitch = 0
+                                        RivalsModules = {}
+                                        voided = false
+                                        customrageX = 0
+                                        customrageY = 0
+                                        customrageZ = 0
+                                        BACKSTAB_WINDOW = 0.625
+                                        BACKSTAB_COOLDOWN = 1.25
+                                        antiAimEnabled = false
+                                        antiAimYaw = "Off"
+                                        antiAimYawStatic = 90 
+                                        antiAimYawJitter = 45 
+                                        antiAimYawSpinSpeed = 180 
+                                        antiAimPitch = "Off" 
+                                        antiAimPitchJitter = 30
+                                        boxespcolor = Color3.fromRGB(0, 0, 0)
+                                        magicbulleton = false
+                                        silentaimonfovcolor = Color3.fromRGB(0, 0, 0)
+                                        modDetectorEnabled = false
+                                        modDetectorChecking = false
+                                        healthbaron = false
+                                        counterfov = false
+                                        counterfovcolor = Color3.fromRGB(0, 0, 0)
+                                        counterfovfilled = false
+                                        counterfovpos = "Center"
+                                        counterfovsize = 10
+                                        userExposure = 0
+                                        userEnvDiffuse = 1
+                                        userEnvSpecular = 1
+                                        userLatitude = 0
+                                        userShadowSoftness = 0.5
+                                        userFogGlare = 0
+                                        userFogDecay = Color3.fromRGB(106, 112, 125)
+                                        userCCBrightness = 0
+                                        userCCContrast = 0
+                                        userCCSaturation = 0
+                                        userCCTint = Color3.fromRGB(255, 255, 255)
+                                        userBloomIntensity = 0
+                                        userBloomSize = 24
+                                        userBloomThreshold = 1
+                                        userSunraysIntensity = 0
+                                        userSunraysSpread = 1
+                                        userBlurSize = 0
+                                        Devicespooferon = false
+                                        spoofeddevice = "MouseKeyboard"
+                                        SilentLoad = false
+                                        ragebotWeaponSlot = "Primary"
+                                        rankespon = false
+                                        itemespon = false
+            getgenv().PostFX = getgenv().PostFX or {
+                Enabled    = false,
+                UseTint    = false,
+                Tint       = Color3.fromRGB(255, 255, 255),
+                Saturation = 0,
+                Contrast   = 0,
+                Brightness = 0,
+            }
+
+
+                    if not getgenv().Config then
+                        getgenv().Config = {}
+                    end
+
+                    getgenv().Config.Counter = {
+                        WeaponSlot = "Secondary"
+                    }
+
+                                        slots = {
+                                        Primary = 1,
+                                        Secondary = 2,
+                                        Melee = 3
+                                    }
+                                    enablewaifu = false
+                                    WaifuXpos = 0
+                                    WaifuYpos = 0
+                                    targethudon = false
+                                    enableshader = false
+                                    Voidsafe = false
+                                    voidsavediffrencehp = 10
+                                    ignoresilentfov = false
+                                    counterfovcolor2            = Color3.fromRGB(120, 200, 255)
+                                    counterfovcolor3            = Color3.fromRGB(255, 90, 90)
+                                    counterfovbordercolor       = Color3.fromRGB(0, 0, 0)
+                                    counterfovalphatransparency = 1
+                                    counterfovthickness         = 1
+                                    counterfovgradient          = false
+                                    counterfovspinspeed         = 0.5
+                                    counterfovglow              = true
+                                    counterfovglowsize          = 5
+                                    counterfovinner             = true
+                                    counterfovinnersize         = 2
+                                    counterfovdot               = true
+                                    counterfovdotsize           = 2
+                                    counterfovbordersize        = 2
+                                    counterfovborderthickness   = 2
+                                    lastGradTick                = 0
+                                    CounterTranslocatepotition = 1
+                                    extendmeleerangeon = false
+                                    extendmeleerangevalue = 10
+                                    crosshairoutline      = crosshairoutline ~= false          
+                                    crosshairoutlinecolor = crosshairoutlinecolor or Color3.fromRGB(0, 0, 0)
+                                    crosshairmode         = crosshairmode or "center"    
+                                    crosshairdot          = crosshairdot or false
+                                    crosshairdotsize      = crosshairdotsize or 2
+                                    crosshairpulse        = crosshairpulse or false
+                                    crosshairpulsespeed   = crosshairpulsespeed or 2
+                                    voidspammode = "Voidspam V1"
+                                    if boxesp3d             == nil then boxesp3d             = false end
+                                    if skeletonesp          == nil then skeletonesp          = false end
+                                    if skeletonespcolor     == nil then skeletonespcolor     = Color3.fromRGB(255,255,255) end
+                                    if nameesp              == nil then nameesp              = false end
+                                    if nameespcolor         == nil then nameespcolor         = Color3.fromRGB(255,255,255) end
+                                    if weaponesp            == nil then weaponesp            = false end
+                                    if weaponespcolor       == nil then weaponespcolor       = Color3.fromRGB(255,255,255) end
+                                    if distanceesp          == nil then distanceesp          = false end
+                                    if distanceespcolor     == nil then distanceespcolor     = Color3.fromRGB(255,255,255) end
+                                    if indicatormanipulated == nil then indicatormanipulated = false end
+                                    if indicatorammo        == nil then indicatorammo        = false end
+                                    if indicatorposition    == nil then indicatorposition    = "mouse" end
+                                    if indicatoroffsetx     == nil then indicatoroffsetx     = 0 end
+                                    if indicatoroffsety     == nil then indicatoroffsety     = 25 end
+                                    if indicatorfont        == nil then indicatorfont        = "monocraft" end
+                                    if hiteffectson         == nil then hiteffectson         = false end
+                                    if hiteffectscolor      == nil then hiteffectscolor      = Color3.fromRGB(255,255,255) end
+                                    if hiteffectsweld       == nil then hiteffectsweld       = false end
+                                    if disablehitmarker     == nil then disablehitmarker     = false end
+                                    if disabledamagenumbers == nil then disabledamagenumbers = false end
+                                    if animationchangerSpeed    == nil then animationchangerSpeed    = 1 end
+                                    if animationchangerStart    == nil then animationchangerStart    = 0 end
+                                    if animationchangerEnd      == nil then animationchangerEnd      = 100 end
+                                    if animationchangerCustomId == nil then animationchangerCustomId = "" end
+                                    finisherchaton = false
+                                    showueskinchanger = true
+                                    waifutalkingon = false
+
+
+
+                            function GetClosestPlayer()
+                                            if not humanoidRootPart then return nil end
+                                            
+                                            local closest target = nil
+                                            closestDist = math.huge 
+                                            
+                                            for _, player in ipairs(Players:GetPlayers()) do
+                                                if player ~= Player and player.Character then
+                                                isTeammate = false
+                                                
+                                                if Player.Team and player.Team and Player.Team == player.Team and not Player.Neutral then
+                                                    isTeammate = true
+                                                end
+                                                
+                                                myAttr = Player:GetAttribute("TeamID") or Player:GetAttribute("Team")
+                                                enemyAttr = player:GetAttribute("TeamID") or player:GetAttribute("Team")
+                                                if myAttr and enemyAttr and myAttr == enemyAttr then
+                                                    isTeammate = true
+                                                end
+
+                                                myTeamObj = Player:FindFirstChild("TeamID") or Player:FindFirstChild("Team")
+                                                enemyTeamObj = player:FindFirstChild("TeamID") or player:FindFirstChild("Team")
+                                                if myTeamObj and enemyTeamObj and myTeamObj.Value == enemyTeamObj.Value then
+                                                    isTeammate = true
+                                                end
+                                                
+                                                if isTeammate then
+                                                    continue
+                                                end
+                                                    playerHum = player.Character:FindFirstChildOfClass("Humanoid")
+                                                    if playerHum and playerHum.Health > 0 then
+                                                        targetPart = player.Character:FindFirstChild("Head")
+                                                        if targetPart then
+                                                            distance = (targetPart.Position - humanoidRootPart.Position).Magnitude
+                                                            if distance < closestDist then
+                                                                closestDist = distance
+                                                                closestTarget = targetPart  
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                            
+                                            return closestTarget    
+                                        end
+
+
+
+
+                            function WallCheck()
+                                activeCamera = workspace.CurrentCamera or workspace:GetService("Workspace").CurrentCamera
+                                if not activeCamera then 
+                                    warn("Insomnia | WallCheck aborted: Active workspace viewport camera is nil")
+                                    return nil 
+                                end
+                                
+                                Char = Player.Character
+                                Root = Char and Char:FindFirstChild("HumanoidRootPart")
+                                if not Char or not Root then 
+                                    return nil 
+                                end
+                                
+                                local closestlocal target = nil
+                                closestDist = math.huge 
+                                
+                                raycastParams = RaycastParams.new()
+                                raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+                                raycastParams.FilterDescendantsInstances = { Char } 
+                                raycastParams.IgnoreWater = true
+                                
+                                centerViewportSize = activeCamera.ViewportSize
+                                centerPos = Vector2.new(centerViewportSize.X / 2, centerViewportSize.Y / 2)
+                                
+                                for _, player in ipairs(Players:GetPlayers()) do
+                                    if player ~= Player and player.Character and player.Character.Parent then
+                                        
+                                        isTeammate = false
+                                        
+                                        if Player.Team and player.Team and Player.Team == player.Team and not Player.Neutral then
+                                            isTeammate = true
+                                        end
+                                        
+                                        myAttr = Player:GetAttribute("TeamID") or Player:GetAttribute("Team")
+                                        enemyAttr = player:GetAttribute("TeamID") or player:GetAttribute("Team")
+                                        if myAttr and enemyAttr and myAttr == enemyAttr then
+                                            isTeammate = true
+                                        end
+
+                                        myTeamObj = Player:FindFirstChild("TeamID") or Player:FindFirstChild("Team")
+                                        enemyTeamObj = player:FindFirstChild("TeamID") or player:FindFirstChild("Team")
+                                        if myTeamObj and enemyTeamObj and myTeamObj.Value == enemyTeamObj.Value then
+                                            isTeammate = true
+                                        end
+                                        
+                                        if isTeammate then
+                                            continue
+                                        end
+                                        
+                                        playerHum = player.Character:FindFirstChildOfClass("Humanoid")
+                                        if playerHum and playerHum.Health > 0 then
+                                            targetPart = player.Character:FindFirstChild("Head") or player.Character:FindFirstChild("HumanoidRootPart")
+                                            if targetPart then
+                                                cameraOrigin = activeCamera.CFrame.Position
+                                                distance = (targetPart.Position - cameraOrigin).Magnitude
+                                                
+                                                if distance < closestDist then
+                                                    direction = (targetPart.Position - cameraOrigin).Unit
+                                                    rayResult = workspace:Raycast(cameraOrigin, direction * (distance + 0.5), raycastParams)
+                                                    _, onScreen = activeCamera:WorldToViewportPoint(targetPart.Position)
+
+                                                    if onScreen then
+                                                        pathIsClear = (rayResult == nil) or (rayResult.Instance:IsDescendantOf(player.Character))
+                                                        
+                                                        if pathIsClear then
+                                                            closestDist = distance
+                                                            closestTarget = targetPart
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end  
+                                return closestTarget    
+                            end
+
+
+                                    cachedOOBPart = nil
+                                    oobScanTimer = 0
+                                    SCAN_COOLDOWN = 1.0 
+
+                                    function GetOOBPartBelow()
+                                        straw_char = Player.Character
+                                        hrp = straw_char and straw_char:FindFirstChild("HumanoidRootPart")
+                                        if not hrp then return nil end
+
+                                        if cachedOOBPart and cachedOOBPart.Parent then
+                                            return cachedOOBPart
+                                        end
+
+                                        raycastParams = RaycastParams.new()
+                                        raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+                                        
+                                        ignoreList = {straw_char}
+                                        for _, p in ipairs(Players:GetPlayers()) do
+                                            if p.Character then table.insert(ignoreList, p.Character) end
+                                        end
+                                        raycastParams.FilterDescendantsInstances = ignoreList
+                                        
+                                        rayResult = workspace:Raycast(hrp.Position, Vector3.new(0, -5000, 0), raycastParams)
+                                        
+                                        if rayResult and rayResult.Instance then
+                                            straw_name = rayResult.Instance.Name
+                                            if straw_name == "InstakillOOB" or straw_name == "InstantKillOOB" then
+                                                cachedOOBPart = rayResult.Instance
+                                                return cachedOOBPart
+                                            end
+                                        end
+                                        
+                                found = workspace:FindFirstChild("InstakillOOB", true)
+                                    or workspace:FindFirstChild("InstantKillOOB", true)
+                                if found and found:IsA("BasePart") then
+                                    cachedOOBPart = found
+                                    return cachedOOBPart
+                                end
+                                return nil
+                                    end
+
+        VOID_Y_THRESHOLD  = 5000
+        VOID_XZ_THRESHOLD = 100000
+        TELEPORT_DISTANCE = 200
+        SPEED_THRESHOLD   = 250
+        SAMPLE_INTERVAL   = 0.05
+        HISTORY_LEN       = 6
+        PLAYER_GRACE_TIME = 3
+        FALL_GRACE_Y      = -800
+
+        PlayerHistory = {}
+        LastSample    = 0
+
+        function recordSample(player, root, now)
+            hist = PlayerHistory[player]
+            if not hist then
+                hist = {}
+                PlayerHistory[player] = hist
+            end
+            table.insert(hist, { pos = root.Position, vel = root.AssemblyLinearVelocity, t = now })
+            if #hist > HISTORY_LEN then
+                table.remove(hist, 1)
+            end
+        end
+
+        function historyIsSuspicious(hist)
+            if not hist or #hist < 2 then return false end
+
+            for i = 2, #hist do
+                a, b = hist[i - 1], hist[i]
+                if b.t > a.t and (b.pos - a.pos).Magnitude > TELEPORT_DISTANCE then
+                    return true
+                end
+            end
+
+            newest, oldest = hist[#hist], hist[1]
+            dt = newest.t - oldest.t
+            if dt > 0 and (newest.pos - oldest.pos).Magnitude / dt > SPEED_THRESHOLD then
+                return true
+            end
+
+            avgVel = Vector3.zero
+            for _, s in ipairs(hist) do
+                avgVel = avgVel + s.vel
+            end
+            avgVel = avgVel / #hist
+            if avgVel.Magnitude > SPEED_THRESHOLD * 1.5 then
+                return true
+            end
+
+            return false
+        end
+
+        function updateVoidedFlag()
+            voided = false
+
+            now = tick()
+            if now - LastSample < SAMPLE_INTERVAL then return end
+            LastSample = now
+
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player ~= Player then
+                    char = player.Character
+                    root = char and char:FindFirstChild("HumanoidRootPart")
+                    hum  = char and char:FindFirstChildOfClass("Humanoid")
+
+                    if root and hum and hum.Health > 0 then
+                        pos = root.Position
+                        joinTime = player:GetAttribute("JoinTime") or now
+
+                        if now - joinTime > PLAYER_GRACE_TIME then
+                            if math.abs(pos.Y) > VOID_Y_THRESHOLD or
+                            math.abs(pos.X) > VOID_XZ_THRESHOLD or
+                            math.abs(pos.Z) > VOID_XZ_THRESHOLD then
+                                if pos.Y > FALL_GRACE_Y then
+                                    voided = true
+                                    return
+                                end
+                            end
+
+                            recordSample(player, root, now)
+
+                            if historyIsSuspicious(PlayerHistory[player]) then
+                                voided = true
+                                return
+                            end
+                        end
+                    else
+                        PlayerHistory[player] = nil
+                    end
+                end
+            end
+        end
+
+
+
+
+                                    function fastattack()
+                        Storage = game:GetService("ReplicatedStorage")
+                            Items = require(Storage.Modules.ItemLibrary).Items
+
+                            gunExceptions = {
+                                ["Sniper"] = false,
+                                ["Crossbow"] = true,
+                                ["Bow"] = true,
+                                ["RPG"] = true,
+                            }
+
+                            for straw_name, data in pairs(Items) do
+                                if typeof(data) == "table" and not gunExceptions[straw_name] then
+                                    if data.ShootSpread then data.ShootSpread = 0 end
+                                    if data.ShootAccuracy then data.ShootAccuracy = 0 end
+                                    if data.ShootRecoil then data.ShootRecoil = 0 end
+                                    if data.ShootCooldown then data.ShootCooldown = 0.001 end
+                                    if data.ShootBurstCooldown then data.ShootBurstCooldown = 0.001 end
+                                end
+                            end
+                            for straw_name, data in pairs(Items) do
+                                if typeof(data) == "table" then
+                                    if data.AttackCooldown then data.AttackCooldown = 0.001 end
+                                    if data.SwingCooldown then data.SwingCooldown = 0.001 end
+                                    if data.MeleeCooldown then data.MeleeCooldown = 0.001 end
+                                    if data.Cooldown then data.Cooldown = 0.001 end
+                                    if data.RecoveryTime then data.RecoveryTime = 0.001 end
+                                    if data.ResetTime then data.ResetTime = 0.001 end
+                                end
+                            end
+                                    end
+                                    
+                          function undofastattack()
+                        Storage = game:GetService("ReplicatedStorage")
+                            Items = require(Storage.Modules.ItemLibrary).Items
+
+                            gunExceptions = {
+                                ["Sniper"] = false,
+                                ["Crossbow"] = true,
+                                ["Bow"] = true,
+                                ["RPG"] = true,
+                            }
+
+                            for straw_name, data in pairs(Items) do
+                                if typeof(data) == "table" and not gunExceptions[straw_name] then
+                                    if data.ShootSpread then data.ShootSpread = 0.5 end
+                                    if data.ShootAccuracy then data.ShootAccuracy = 0 end
+                                    if data.ShootRecoil then data.ShootRecoil = 0 end
+                                    if data.ShootCooldown then data.ShootCooldown = 0.25 end
+                                    if data.ShootBurstCooldown then data.ShootBurstCooldown = 0.001 end
+                                end
+                            end
+                            for straw_name, data in pairs(Items) do
+                                if typeof(data) == "table" then
+                                    if data.AttackCooldown then data.AttackCooldown = 0.50 end
+                                    if data.SwingCooldown then data.SwingCooldown = 0.001 end
+                                    if data.MeleeCooldown then data.MeleeCooldown = 0.001 end
+                                    if data.Cooldown then data.Cooldown = 0.001 end
+                                    if data.RecoveryTime then data.RecoveryTime = 0.001 end
+                                    if data.ResetTime then data.ResetTime = 0.001 end
+                                end
+                            end
+                                    end
+                                    
+function nospread()
+	local FighterController =
+		require(Players.LocalPlayer.PlayerScripts.Controllers.FighterController)
+	local LocalFighter = FighterController:WaitForLocalFighter()
+
+	local patched = {}
+
+	local function getEquippedItems()
+		return LocalFighter._equipped_client_items or {}
+	end
+
+	local function patch(item)
+		if patched[item] then
+			return
+		end
+		patched[item] = true
+		if item.IsFullyAiming == nil or type(item.IsFullyAiming) ~= "function" or not item._origIsFullyAiming then
+			item._origIsFullyAiming = item.IsFullyAiming
+		end
+		item.IsFullyAiming = function()
+			return true
+		end
+	end
+
+	pcall(function()
+		RunService:UnbindFromRenderStep("server-no-spread")
+	end)
+
+	RunService:BindToRenderStep(
+		"server-no-spread",
+		Enum.RenderPriority.Last.Value + 1,
+		function()
+			for item in pairs(getEquippedItems()) do
+				patch(item)
+			end
+		end
+	)
+
+	undonospread = function()
+		pcall(function()
+			RunService:UnbindFromRenderStep("server-no-spread")
+		end)
+		for item in pairs(patched) do
+			pcall(function()
+				if item._origIsFullyAiming ~= nil then
+					item.IsFullyAiming = item._origIsFullyAiming
+				else
+					item.IsFullyAiming = nil
+				end
+				item._origIsFullyAiming = nil
+			end)
+		end
+		patched = {}
+	end
+
+	for item in pairs(getEquippedItems()) do
+		patch(item)
+	end
+end
+
+function undonospread()
+	if _G.NoSpreadRestore then
+		pcall(_G.NoSpreadRestore)
+	end
+end
+
+                                        function Alwaysrareinspect()
+                                    task.spawn(function()
+                                        task.wait(1)
+                                        ItemLibrary = require(ReplicatedStorage.Modules.ItemLibrary)
+                                        function scan(tbl)
+                                            for _, v in tbl do
+                                                if typeof(v) == "table" then
+                                                    if v.Inspect ~= nil and v.RareInspect ~= nil then
+                                        v.Inspect = v.RareInspect
+                                            end
+
+                                                    scan(v)
+                                                end
+                                            end
+                                        end
+                                        scan(ItemLibrary)
+                                    end)
+                                    end
+
+
+                                    function instantads()
+                                        task.spawn(function()
+                                        task.wait(1)
+                                        ItemLibrary = require(ReplicatedStorage.Modules.ItemLibrary)
+                                        function scan(tbl)
+                                            for _, v in tbl do
+                                                if typeof(v) == "table" then
+                                                    if v.AimSpeed ~= nil then
+                                                        v.AimSpeed = 100
+                                                    end
+                                                    scan(v)
+                                                end
+                                            end
+                                        end
+                                        scan(ItemLibrary)
+                                    end)
+                                    end
+
+    function noequipcooldown()
+        task.spawn(function()
+            task.wait(1)
+            ItemLibrary = require(ReplicatedStorage.Modules.ItemLibrary)
+            local AnimationLibrary = require(ReplicatedStorage.Modules.AnimationLibrary)
+
+            function scanEquip(tbl)
+                for _, v in tbl do
+                    if typeof(v) == "table" then
+                        if v.EquipCooldown ~= nil then
+                            v.EquipCooldown = 0
+                        end
+                        scanEquip(v)
+                    end
+                end
+            end
+            scanEquip(ItemLibrary)
+
+            for _, vm in pairs(ItemLibrary.ViewModels) do
+                local anims = vm.Animations
+                if anims then
+                    for _, key in ipairs({"Equip", "EquipEmpty"}) do
+                        local n = anims[key]
+                        if n and AnimationLibrary.Info[n] then
+                            local info = AnimationLibrary.Info[n]
+                            info.Length = 0
+                            info.ActionTimestamp = 0
+                            if info.Keyframes then
+                                table.clear(info.Keyframes)
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+
+
+                        Fighter = nil
+
+                        pcall(function()
+                            for _, memoryTable in ipairs(getgc(true)) do
+                                if type(memoryTable) == "table" and rawget(memoryTable, "ClientFighter") and rawget(memoryTable, "IsPlayer") then
+                                    Fighter = memoryTable
+                                    break
+                                end
+                            end
+                        end)
+
+
+
+
+
+                        function isntantgundash()
+                        task.spawn(function()
+                                        task.wait(1)
+                                        ItemLibrary = require(ReplicatedStorage.Modules.ItemLibrary)
+                                        function scan(tbl)
+                                            for _, v in tbl do
+                                                if typeof(v) == "table" then
+                                                    if v.DashCooldown ~= nil then
+                                                        v.DashCooldown = 0
+                                                    end
+                                                    if typeof(v) == "table" then
+                                                    if v.BladeCooldown ~= nil then
+                                                        v.BladeCooldown = 0
+                                                    end
+                                                    scan(v)
+                                                end
+                                            end
+                                        end
+                                    end
+                                        scan(ItemLibrary)
+                                    end)
+                        end
+
+
+    aaSpinAngle   = aaSpinAngle   or 0
+    aaSwayAngle   = aaSwayAngle   or 0
+    aaSwayDir     = aaSwayDir     or 1
+    aaJitterFlip  = aaJitterFlip  or false
+    aaJitterTimer = aaJitterTimer or 0
+    aaPitchFlip   = aaPitchFlip   or false
+    aaPitchTimer  = aaPitchTimer  or 0
+    aaRandomAngle = aaRandomAngle or 0
+    aaRandomTimer = aaRandomTimer or 0
+    aaInvertFlip  = aaInvertFlip  or false
+    aaInvertTimer = aaInvertTimer or 0
+    aaMicroAngle  = aaMicroAngle  or 0
+    aaMicroTimer  = aaMicroTimer  or 0
+    aaKnifeTimer  = aaKnifeTimer  or 0
+    aaKnifeAngle  = aaKnifeAngle  or 180
+    aaKnifeOverride = nil
+
+    AA_JITTER_HZ   = 30
+    AA_PITCH_HZ    = 25
+    AA_RANDOM_HZ   = 30
+    AA_MICRO_HZ    = 45
+    AA_MICRO_RANGE = 6
+    AA_KNIFE_HZ    = 144
+
+    antiaim_yaw = function(mode, speed, jitterRange, dt)
+        mode        = mode        or antiAimYaw or "Spin"
+        speed       = speed       or antiAimYawSpinSpeed or 720
+        jitterRange = jitterRange or antiAimYawJitter or 45
+        dt          = math.clamp(dt or 1/60, 0, 1/15)
+
+        if mode == "Off" then return 0
+        elseif mode == "Backwards" then return 180
+        elseif mode == "Left" then return 90
+        elseif mode == "Right" then return -90
+        elseif mode == "Static" then return antiAimYawStatic or 90
+        elseif mode == "Custom" then return antiAimCustomYaw or 0
+        elseif mode == "Spin" then
+            aaSpinAngle = (aaSpinAngle + speed * dt) % 360
+            return aaSpinAngle
+        elseif mode == "Sway" then
+            aaSwayAngle = aaSwayAngle + speed * dt * aaSwayDir
+            if aaSwayAngle >= 60 then
+                aaSwayAngle = 60
+                aaSwayDir = -1
+            elseif aaSwayAngle <= -60 then
+                aaSwayAngle = -60
+                aaSwayDir = 1
+            end
+            return 180 + aaSwayAngle
+        elseif mode == "Jitter" then
+            aaJitterTimer = aaJitterTimer + dt
+            if aaJitterTimer >= 1 / AA_JITTER_HZ then
+                aaJitterTimer = 0
+                aaJitterFlip = not aaJitterFlip
+            end
+            return aaJitterFlip and (180 + jitterRange) or (180 - jitterRange)
+        elseif mode == "Random" then
+            aaRandomTimer = aaRandomTimer + dt
+            if aaRandomTimer >= 1 / AA_RANDOM_HZ then
+                aaRandomTimer = 0
+                aaRandomAngle = math.random(-180, 180)
+            end
+            return aaRandomAngle
+        elseif mode == "Inverter" then
+            aaInvertTimer = aaInvertTimer + dt
+            if aaInvertTimer >= 0.25 then
+                aaInvertTimer = 0
+                aaInvertFlip = not aaInvertFlip
+            end
+            return aaInvertFlip and 180 or 0
+        elseif mode == "AntiKnife" then
+            if aaKnifeOverride then
+                return aaKnifeOverride
+            end
+            aaKnifeTimer = aaKnifeTimer + dt
+            if aaKnifeTimer >= 1 / AA_KNIFE_HZ then
+                aaKnifeTimer = 0
+                local roll = math.random()
+                if roll < 0.25 then
+                    aaKnifeAngle = math.random(-180, 180)
+                elseif roll < 0.50 then
+                    aaKnifeAngle = aaKnifeAngle + math.random(-60, 60)
+                elseif roll < 0.75 then
+                    aaKnifeAngle = (aaJitterFlip and 180 or 0) + math.random(-30, 30)
+                else
+                    aaKnifeAngle = (aaKnifeAngle + 45) % 360
+                end
+                aaJitterFlip = not aaJitterFlip
+            end
+            return aaKnifeAngle
+        elseif mode == "Glitch" then
+            aaJitterTimer = aaJitterTimer + dt
+            if aaJitterTimer >= 1 / AA_JITTER_HZ then
+                aaJitterTimer = 0
+                aaJitterFlip = not aaJitterFlip
+            end
+            aaSpinAngle = (aaSpinAngle + speed * 0.3 * dt) % 360
+            local base = aaJitterFlip and 180 or 0
+            return base + aaSpinAngle + math.random(-30, 30)
+        end
+        return 180
+    end
+
+    function getAntiAimRotation(cameraController, dt)
+        if aaKnifeOverride then
+            return Vector2.new(0, aaKnifeOverride)
+        end
+
+        local rotation = cameraController and cameraController.Rotation or Vector2.zero
+        local currentPitch = rotation.X or 0
+        local currentYaw   = rotation.Y or 0
+        if antiAimPitch == "Up" then
+            currentPitch = math.rad(-89)
+        elseif antiAimPitch == "Down" then
+            currentPitch = math.rad(89)
+        elseif antiAimPitch == "Zero" then
+            currentPitch = 0
+        elseif antiAimPitch == "Flip" then
+            currentPitch = math.rad(180)
+        elseif antiAimPitch == "Jitter" then
+            aaPitchTimer = aaPitchTimer + dt
+            if aaPitchTimer >= 1 / AA_PITCH_HZ then
+                aaPitchTimer = 0
+                aaPitchFlip = not aaPitchFlip
+            end
+            currentPitch = aaPitchFlip and math.rad(89) or math.rad(-89)
+        elseif antiAimPitch == "Random" then
+            aaPitchTimer = aaPitchTimer + dt
+            if aaPitchTimer >= 1 / AA_PITCH_HZ then
+                aaPitchTimer = 0
+                currentPitch = math.rad(math.random(-89, 89))
+            end
+        elseif antiAimPitch == "Smooth" then
+            aaPitchTimer = aaPitchTimer + dt
+            currentPitch = math.rad(math.sin(aaPitchTimer * 8) * 89)
+        end
+
+        if antiAimEnabled and antiAimYaw ~= "Off" then
+            local yawDeg = antiaim_yaw(antiAimYaw, antiAimYawSpinSpeed, antiAimYawJitter, dt)
+            currentYaw = currentYaw + math.rad(yawDeg)
+        end
+
+        aaMicroTimer = aaMicroTimer + dt
+        if aaMicroTimer >= 1 / AA_MICRO_HZ then
+            aaMicroTimer = 0
+            aaMicroAngle = math.random(-AA_MICRO_RANGE, AA_MICRO_RANGE)
+        end
+        currentYaw = currentYaw + math.rad(aaMicroAngle)
+
+        return Vector2.new(currentPitch, currentYaw)
+    end
+
+    antiAimCameraTask = nil
+
+    function stopStrawAntiAimEngine()
+        if antiAimCameraTask then
+            pcall(task.cancel, antiAimCameraTask)
+            antiAimCameraTask = nil
+        end
+        getgenv()._aaGeneration = (getgenv()._aaGeneration or 0) + 1
+    end
+
+    function startStrawAntiAimEngine()
+        stopStrawAntiAimEngine()
+        if not antiAimEnabled then return end
+
+        local reps    = game:GetService("ReplicatedStorage")
+        local Players = game:GetService("Players")
+        local lplr    = Players.LocalPlayer
+        local runS    = game:GetService("RunService")
+
+        if not lplr then return end
+
+        local okUtility, utilityModule = pcall(function() return require(reps.Modules.Utility) end)
+        local okCamera, cameraController = pcall(function() return require(lplr.PlayerScripts.Controllers.CameraController) end)
+        
+        local rotationRemote = reps:FindFirstChild("Remotes")
+            and reps.Remotes:FindFirstChild("Replication")
+            and reps.Remotes.Replication:FindFirstChild("Fighter")
+            and reps.Remotes.Replication.Fighter:FindFirstChild("UpdateCameraRotation")
+
+        if not okUtility or not utilityModule then return end
+        if not okCamera or not cameraController then return end
+        if not rotationRemote then return end
+
+        getgenv()._aaGeneration = (getgenv()._aaGeneration or 0) + 1
+        local myGen = getgenv()._aaGeneration
+        getgenv()._aaWarnedFireErr = false
+
+        antiAimCameraTask = task.spawn(function()
+            while antiAimEnabled and getgenv()._aaGeneration == myGen do
+                local dt = runS.Heartbeat:Wait()
+
+                if not antiAimEnabled or getgenv()._aaGeneration ~= myGen then break end
+
+                aaKnifeOverride = nil
+                if antiAimYaw == "AntiKnife" then
+                    local myRoot = lplr.Character and lplr.Character:FindFirstChild("HumanoidRootPart")
+                    if myRoot then
+                        local closestDist = math.huge
+                        local closestEnemy = nil
+
+                        for _, p in ipairs(Players:GetPlayers()) do
+                            if p ~= lplr and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                                local dist = (p.Character.HumanoidRootPart.Position - myRoot.Position).Magnitude
+                                if dist < 25 then
+                                    local equipped = p.Character:FindFirstChildOfClass("Tool")
+                                    local hasKnife = false
+                                    if equipped and string.find(string.lower(equipped.Name), "knife") then
+                                        hasKnife = true
+                                    else
+                                        local vms = workspace:FindFirstChild("ViewModels")
+                                        if vms then
+                                            for _, m in ipairs(vms:GetChildren()) do
+                                                if m.Name:find(" - ", 1, true) and m.Name:sub(1, m.Name:find(" - ", 1, true) - 1) == p.Name then
+                                                    if string.find(string.lower(m.Name), "knife") then
+                                                        hasKnife = true
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+
+                                    if hasKnife and dist < closestDist then
+                                        closestDist = dist
+                                        closestEnemy = p.Character.HumanoidRootPart
+                                    end
+                                end
+                            end
+                        end
+
+                        if closestEnemy then
+                            local randomPitch = math.random() * math.tau
+                            local randomYaw = math.random() * math.tau
+                            
+                            aaKnifeOverride = Vector2.new(randomPitch, randomYaw) 
+                        end
+                    end
+                end
+
+                local manipulatedAngles = getAntiAimRotation(cameraController, dt)
+
+                local ok, err = pcall(function()
+                    rotationRemote:FireServer(
+                        utilityModule:EncodeCameraRotation(manipulatedAngles),
+                        nil
+                    )
+                end)
+                if not ok and not getgenv()._aaWarnedFireErr then
+                    getgenv()._aaWarnedFireErr = true
+                    print("[AA] FireServer error:", tostring(err))
+                end
+
+                if antiAimYaw == "AntiKnife" then
+                    task.wait(0.002)
+                    if antiAimEnabled and getgenv()._aaGeneration == myGen then
+                        local extra = getAntiAimRotation(cameraController, dt * 0.5)
+                        pcall(function()
+                            rotationRemote:FireServer(
+                                utilityModule:EncodeCameraRotation(extra),
+                                nil
+                            )
+                        end)
+                    end
+                end
+            end
+        end)
+    end
+
+    function calculateServerSideYaw(currentCFrame, dt)
+        if not antiAimEnabled or not currentCFrame or antiAimYaw == "Off" then
+            return currentCFrame
+        end
+        dt = math.clamp(dt or 0.015, 0, 1/15)
+
+        local cam = workspace.CurrentCamera
+        if not cam then return currentCFrame end
+
+        local look = cam.CFrame.LookVector
+        local currentYaw = math.atan2(look.X, look.Z)
+
+        local yawDeg = antiaim_yaw(
+            antiAimYaw,
+            antiAimYawSpinSpeed or 720,
+            antiAimYawJitter,
+            dt
+        )
+
+        local finalYaw = currentYaw + math.rad(yawDeg)
+        return CFrame.new(currentCFrame.Position) * CFrame.Angles(0, finalYaw, 0)
+    end
+
+
+                modRunToken = 0
+
+        function runModDetectorEngine()
+            if not modDetectorEnabled or modDetectorChecking then return end
+
+            modDetectorChecking = true
+            modRunToken += 1
+            local myToken = modRunToken
+
+            task.spawn(function()
+                if not game:IsLoaded() then game.Loaded:Wait() end
+
+                if game.CreatorType ~= Enum.CreatorType.Group then
+                    if modRunToken == myToken then modDetectorChecking = false end
+                    return
+                end
+
+                local currentGroupAnchorId = game.CreatorId
+                local targetPlayersService = game:GetService("Players")
+                local roleCache = {}
+
+                local function executeSecurityKick()
+                    if targetPlayersService.LocalPlayer then
+                        targetPlayersService.LocalPlayer:Kick("staff detected")
+                    end
+                    task.wait(0.3)
+                    pcall(function() game:Shutdown() end)
+                end
+
+                local function verifyStaffRoleString(roleName)
+                    if not roleName or typeof(roleName) ~= "string" then return false end
+                    local lowerStr = string.lower(roleName)
+                    return string.find(lowerStr, "mod", 1, true) or
+                        string.find(lowerStr, "staff", 1, true) or
+                        string.find(lowerStr, "contributor", 1, true) or
+                        string.find(lowerStr, "script", 1, true) or
+                        string.find(lowerStr, "build", 1, true) or
+                        string.find(lowerStr, "admin", 1, true) or
+                        string.find(lowerStr, "tester", 1, true) or
+                        string.find(lowerStr, "owner", 1, true)
+                end
+
+                local function evalPlayerSafety(player)
+                    if player == targetPlayersService.LocalPlayer or not player:IsA("Player") then return false end
+                    if roleCache[player] ~= nil then return roleCache[player] end
+                    
+                    local success, activeRole = pcall(function()
+                        return player:GetRoleInGroup(currentGroupAnchorId)
+                    end)
+                    
+                    local isStaff = success and activeRole and verifyStaffRoleString(activeRole) and true or false
+                    roleCache[player] = isStaff
+                    return isStaff
+                end
+
+                local function scanActiveServerRoom()
+                    for _, player in ipairs(targetPlayersService:GetPlayers()) do
+                        if evalPlayerSafety(player) then return true end
+                    end
+                    return false
+                end
+
+                if modRunToken ~= myToken then return end
+
+                if scanActiveServerRoom() then
+                    executeSecurityKick()
+                    modDetectorChecking = false
+                    return
+                end
+
+                if getgenv().StrawV3ModConnection then getgenv().StrawV3ModConnection:Disconnect() end
+                getgenv().StrawV3ModConnection = targetPlayersService.PlayerAdded:Connect(function(player)
+                    if not modDetectorEnabled or modRunToken ~= myToken then return end
+                    task.wait(1.5)
+                    if modRunToken ~= myToken then return end
+                    roleCache[player] = nil
+                    if evalPlayerSafety(player) then
+                        executeSecurityKick()
+                    end
+                end)
+
+                local removedConn = targetPlayersService.PlayerRemoving:Connect(function(player)
+                    roleCache[player] = nil
+                end)
+
+                while modDetectorEnabled and modRunToken == myToken and task.wait(15) do
+                    if scanActiveServerRoom() then
+                        executeSecurityKick()
+                        break
+                    end
+                end
+
+                removedConn:Disconnect()
+                if modRunToken == myToken then modDetectorChecking = false end
+            end)
+        end
+
+
+        local viewportEnabled = false
+    local offsetX, offsetY, offsetZ = 0, 0, 0
+
+
+        local viewportLoop
+
+    function viewportloop()
+        if viewportLoop then viewportLoop:Disconnect() end
+        viewportLoop = game:GetService("RunService").RenderStepped:Connect(function()
+            if isInstanceMenuOpen and isInstanceMenuOpen() then return end
+            if not viewportEnabled then return end
+            local vm = Workspace:FindFirstChild("ViewModels")
+            if not vm then return end
+            local fp = vm:FindFirstChild("FirstPerson")
+            if not fp then return end
+
+            local camera = workspace.CurrentCamera
+            local offset = camera.CFrame * CFrame.new(offsetX, offsetY, offsetZ)
+
+            for _, model in ipairs(fp:GetChildren()) do
+                if model:IsA("Model") then
+                    local primary = model.PrimaryPart
+                    if primary then
+                        model:SetPrimaryPartCFrame(offset)
+                    end
+                end
+            end
+        end)
+    end
+
+    function stopViewportLoop()
+        if viewportLoop then
+            viewportLoop:Disconnect()
+            viewportLoop = nil
+        end
+    end
+
+  
+
+
+        getgenv().Config = getgenv().Config or {}
+        getgenv().AimbotConfig = getgenv().AimbotConfig or {}
+        getgenv().ESPSettings = getgenv().ESPSettings or {}
+        getgenv().PostFX = getgenv().PostFX or {}
+
+
+
+    local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+local AvatarSpoofer = (function()
+	local rigCache = {}
+	local snapshot = nil
+	local active = nil
+	local stripping = false
+	local thumbConns = {}
+	local origImages = {}
+
+	local function getChar()
+		local c = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+		pcall(function() c:WaitForChild("Humanoid", 5) end)
+		pcall(function() c:WaitForChild("HumanoidRootPart", 5) end)
+		return c
+	end
+
+	local function findAtt(model, name)
+		for _, c in model:GetChildren() do
+			if c:IsA("Attachment") and c.Name == name then return c end
+			if not c:IsA("Accoutrement") and not c:IsA("Tool") then
+				local f = findAtt(c, name)
+				if f then return f end
+			end
+		end
+	end
+
+	local function weldAtt(a1, a2)
+		local w = Instance.new("Weld")
+		w.Part0, w.Part1 = a1.Parent, a2.Parent
+		w.C0, w.C1 = a1.CFrame, a2.CFrame
+		w.Parent = a1.Parent
+		return w
+	end
+
+	local function addAcc(character, acc)
+		acc.Parent = character
+		local handle = acc:FindFirstChild("Handle")
+		if not handle then return end
+		local att = handle:FindFirstChildOfClass("Attachment")
+		if att then
+			local ca = findAtt(character, att.Name)
+			if ca then weldAtt(ca, att) end
+		else
+			local head = character:FindFirstChild("Head")
+			if head then
+				local w = Instance.new("Weld")
+				w.Name = "HeadWeld"
+				w.Part0, w.Part1 = head, handle
+				w.C0 = CFrame.new(0, 0.5, 0)
+				w.C1 = acc.AttachmentPoint
+				w.Parent = head
+			end
+		end
+	end
+
+	local COSMETIC_CLASSES = {
+		Accessory = true, Shirt = true, Pants = true, ShirtGraphic = true,
+		BodyColors = true, CharacterMesh = true, LayeredClothing = true,
+	}
+
+	local function isCosmetic(v)
+		if COSMETIC_CLASSES[v.ClassName] then return true end
+		return v:IsA("Decal") and v.Name == "face"
+	end
+
+	local function strip(character)
+		for _, v in ipairs(character:GetDescendants()) do
+			if isCosmetic(v) then pcall(function() v:Destroy() end) end
+		end
+	end
+
+	local function headSource(rig)
+		if not rig then return end
+		if rig:IsA("BasePart") then return rig end
+		local h = rig:FindFirstChild("Head")
+		if h and h:IsA("BasePart") then return h end
+		for _, d in ipairs(rig:GetDescendants()) do
+			if d:IsA("BasePart") and d.Name == "Head" then return d end
+		end
+	end
+
+	local function copyHead(realHead, srcHead)
+		if not realHead or not srcHead then return end
+		if not realHead:IsA("BasePart") or not srcHead:IsA("BasePart") then return end
+		for _, c in ipairs(realHead:GetChildren()) do
+			if c:IsA("Decal") or c:IsA("Texture") or c:IsA("SpecialMesh") or c:IsA("Mesh") then
+				c:Destroy()
+			end
+		end
+		realHead.Material = srcHead.Material
+		realHead.Color = srcHead.Color
+		realHead.Reflectance = srcHead.Reflectance
+		realHead.Transparency = srcHead.Transparency
+		realHead.LocalTransparencyModifier = srcHead.LocalTransparencyModifier
+		realHead.CastShadow = srcHead.CastShadow
+		realHead.CanCollide = false
+		if realHead:IsA("MeshPart") and srcHead:IsA("MeshPart") then
+			realHead.MeshId = srcHead.MeshId
+			realHead.TextureID = srcHead.TextureID
+			realHead.Size = srcHead.Size
+		end
+		for _, c in ipairs(srcHead:GetChildren()) do
+			if c:IsA("Decal") or c:IsA("Texture") or c:IsA("SpecialMesh") or c:IsA("Mesh") then
+				c:Clone().Parent = realHead
+			end
+		end
+	end
+
+	local function takeSnapshot(character)
+		if snapshot then return end
+		snapshot = {}
+		for _, v in ipairs(character:GetChildren()) do
+			if isCosmetic(v) then snapshot[#snapshot + 1] = v:Clone() end
+		end
+	end
+
+	local function getRig(uid)
+		if rigCache[uid] and rigCache[uid].Parent then return rigCache[uid] end
+		local ok, rig = pcall(function() return Players:CreateHumanoidModelFromUserId(uid) end)
+		if not ok or not rig then return nil end
+		rigCache[uid] = rig
+		return rig
+	end
+
+	local function apply(uid, character)
+		character = character or getChar()
+		if not character or not character.Parent or not uid then return false end
+		local rig = getRig(uid)
+		if not rig then return false end
+
+		takeSnapshot(character)
+
+		stripping = true
+		strip(character)
+		stripping = false
+
+		for _, item in ipairs(rig:GetChildren()) do
+			if item:IsA("Accessory") then
+				pcall(addAcc, character, item:Clone())
+			elseif isCosmetic(item) then
+				pcall(function() item:Clone().Parent = character end)
+			end
+		end
+
+		local src = headSource(rig)
+		local realHead = character:FindFirstChild("Head")
+		if src and realHead then copyHead(realHead, src) end
+
+		active = uid
+		return true
+	end
+
+	local function revert(character)
+		character = character or LocalPlayer.Character
+		if not character then return false end
+		stripping = true
+		strip(character)
+		stripping = false
+		if snapshot then
+			for _, v in ipairs(snapshot) do
+				pcall(function() v:Clone().Parent = character end)
+			end
+		end
+		active = nil
+		return true
+	end
+
+	local headshotNames = { AvatarThumbnail = true, Headshot = true, ImageLabel = true }
+
+	local function spoofThumb(obj)
+		if not obj:IsA("ImageLabel") then return end
+		local img = obj.Image
+		if type(img) ~= "string" or img == "" then return end
+		if active and active ~= LocalPlayer.UserId then
+			if not origImages[obj] then origImages[obj] = img end
+			local new = img:gsub(tostring(LocalPlayer.UserId), tostring(active))
+			if new ~= img then obj.Image = new end
+		end
+	end
+
+	local function registerThumb(obj)
+		if not obj:IsA("ImageLabel") or not headshotNames[obj.Name] then return end
+		spoofThumb(obj)
+		if thumbConns[obj] then return end
+		thumbConns[obj] = obj:GetPropertyChangedSignal("Image"):Connect(function()
+			spoofThumb(obj)
+		end)
+		obj.Destroying:Connect(function()
+			if thumbConns[obj] then thumbConns[obj]:Disconnect(); thumbConns[obj] = nil end
+			origImages[obj] = nil
+		end)
+	end
+
+	LocalPlayer.CharacterAdded:Connect(function(char)
+		snapshot = nil
+		if not active then return end
+		local target = active
+		task.wait(0.5)
+		for _ = 1, 3 do
+			if apply(target, char) then break end
+			task.wait(1)
+		end
+	end)
+
+	getgenv().AvatarSpoofer = {
+		Apply = function(uid)
+			if not uid or uid <= 0 then return false end
+			return apply(uid)
+		end,
+		Revert = function()
+			local ok = revert()
+			for obj, orig in pairs(origImages) do
+				pcall(function() obj.Image = orig end)
+			end
+			table.clear(origImages)
+			return ok
+		end,
+		IsActive = function() return active ~= nil end,
+		GetUid = function() return active end,
+		RefreshThumbs = function()
+			for _, o in ipairs(game:GetDescendants()) do
+				pcall(spoofThumb, o)
+			end
+		end,
+		RegisterThumb = registerThumb,
+	}
+
+	for _, o in ipairs(game:GetDescendants()) do
+		pcall(registerThumb, o)
+	end
+	game.DescendantAdded:Connect(function(o)
+		pcall(registerThumb, o)
+	end)
+
+	return getgenv().AvatarSpoofer
+end)()
+
+
+
+
+
+
+
+                             Players = game:GetService("Players")
+                            Player = Players.LocalPlayer
+
+local repo = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/"
+Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
+
+
+
+Options = Library.Options
+Toggles = Library.Toggles
+
+local Players = game:GetService("Players")
+local Player = Players.LocalPlayer
+
+local ACCENT = Color3.fromRGB(235, 235, 245)
+local WHITE = Color3.fromRGB(255, 255, 255)
+
+local HEX = {
+    Accent = "#EBEBF5",
+    Secondary = "#858590",
+    Muted = "#B0B0BD",
+    Divider = "#303039",
+}
+
+local Config = {
+    Name = "Insomnia Premium",
+    Version = "1.0.0",
+    ShowLoadingScreen = true,
+    TotalSteps = 5,
+}
+
+Library.Scheme.DarkColor = Color3.fromRGB(13, 13, 16)
+Library.Scheme.BackgroundColor = Color3.fromRGB(19, 19, 23)
+Library.Scheme.MainColor = Color3.fromRGB(26, 26, 32)
+Library.Scheme.OutlineColor = Color3.fromRGB(45, 45, 54)
+Library.Scheme.AccentColor = ACCENT
+Library.Scheme.FontColor = Color3.fromRGB(235, 235, 240)
+Library.Scheme.WhiteColor = WHITE
+
+Library:UpdateColorsUsingRegistry()
+
+local Loading
+local Window
+
+local cancelled = false
+local statusLabel
+local tipLabel
+
+local Tips = {
+    "Remember to save your configuration.",
+    "Keep your settings organized.",
+    "Initialization is running.",
+    "Preparing your environment.",
+    "Thank you for using Insomnia Premium.",
+}
+
+local function SetStatus(step)
+    if statusLabel then
+        statusLabel.Text = string.format(
+            "<font color='%s'><b>STEP %d / %d</b></font>",
+            HEX.Accent,
+            step,
+            Config.TotalSteps
+        )
+    end
+end
+
+local function SetTip(step)
+    if tipLabel then
+        local tip = Tips[((step - 1) % #Tips) + 1]
+
+        tipLabel.Text =
+            "<font color='" .. HEX.Muted .. "'>" ..
+            tip ..
+            "</font>"
+    end
+end
+
+local function CreateLoading()
+    Loading = Library:CreateLoading({
+        Title = Config.Name,
+        TotalSteps = Config.TotalSteps,
+
+        LoadingIcon = "loader-circle",
+        LoadingIconTweenTime = 1.5,
+        LoadingIconColor = ACCENT,
+
+        ShowSidebar = true,
+        AlwaysOnTop = true,
+
+        WindowWidth = 540,
+        WindowHeight = 310,
+        ContentWidth = 340,
+        SidebarWidth = 190,
+    })
+
+    Loading:ShowSidebarPage(true)
+
+    Loading.Sidebar:AddLabel(
+        "<font color='" .. HEX.Accent .. "'><b>SESSION</b></font>"
+    )
+
+    Loading.Sidebar:AddLabel(
+        "<font color='" .. HEX.Muted .. "'>User: " ..
+        Player.Name .. "</font>"
+    )
+
+    Loading.Sidebar:AddLabel(
+        "<font color='" .. HEX.Muted .. "'>Version: " ..
+        Config.Version .. "</font>"
+    )
+
+    Loading.Sidebar:AddLabel(
+        "<font color='" .. HEX.Muted .. "'>Place: " ..
+        tostring(game.PlaceId) .. "</font>"
+    )
+
+    Loading.Sidebar:AddLabel(
+        "<font color='" .. HEX.Divider .. "'>──────────────────</font>"
+    )
+
+
+    tipLabel = Loading.Sidebar:AddLabel(
+        "<font color='" .. HEX.Muted .. "'>" ..
+        Tips[1] ..
+        "</font>"
+    )
+
+    Loading.Sidebar:AddLabel(
+        "<font color='" .. HEX.Divider .. "'>──────────────────</font>"
+    )
+
+    Loading.Sidebar:AddLabel(
+        "<font color='" .. HEX.Secondary .. "'>INSOMNIA PREMIUM</font>"
+    )
+
+
+    Loading.Sidebar:AddButton("Cancel", function()
+        if cancelled then
+            return
+        end
+
+        cancelled = true
+        Loading:Destroy()
+    end)
+end
+
+local function Stage(step, message, description, icon, speed, callback)
+    if cancelled then
+        return false
+    end
+
+    Loading:SetCurrentStep(step)
+    Loading:SetMessage(message)
+    Loading:SetDescription(description or "")
+
+    SetStatus(step)
+    SetTip(step)
+
+    if icon then
+        Loading:SetLoadingIcon(icon)
+    end
+
+    if speed then
+        Loading:SetLoadingIconTweenTime(speed)
+    end
+
+    Loading:SetLoadingIconColor(ACCENT)
+
+    local success, err = pcall(callback or function() end)
+
+    if success then
+        return not cancelled
+    end
+
+    local decision = nil
+
+    Loading:SetErrorMessage(tostring(err))
+    Loading:ShowErrorPage(true)
+
+    Loading:SetErrorButtons({
+        Retry = {
+            Title = "Retry",
+            Variant = "Primary",
+
+            Callback = function()
+                Loading:ShowErrorPage(false)
+
+                local retrySuccess, retryError = pcall(
+                    callback or function() end
+                )
+
+                if retrySuccess then
+                    decision = "retry"
+                else
+                    Loading:SetErrorMessage(tostring(retryError))
+                    Loading:ShowErrorPage(true)
+                end
+            end
+        },
+
+        Skip = {
+            Title = "Skip",
+
+            Callback = function()
+                decision = "skip"
+            end
+        }
+    })
+
+    while decision == nil and not cancelled do
+        task.wait(0.05)
+    end
+
+    if cancelled then
+        return false
+    end
+
+    Loading:ShowErrorPage(false)
+
+    return decision == "retry" or decision == "skip"
+end
+
+if Config.ShowLoadingScreen then
+    CreateLoading()
+
+    if not Stage(
+        1,
+        "Initializing",
+        "Preparing Insomnia Premium...",
+        "settings",
+        1.5,
+        function()
+            task.wait(0.4)
+        end
+    ) then
+        return
+    end
+
+    if not Stage(
+        2,
+        "Loading configuration",
+        "Applying saved settings...",
+        "sliders-horizontal",
+        1.5,
+        function()
+            task.wait(0.35)
+        end
+    ) then
+        return
+    end
+
+    if not Stage(
+        3,
+        "Loading modules",
+        "Initializing modules...",
+        "package",
+        1.5,
+        function()
+            task.wait(0.35)
+        end
+    ) then
+        return
+    end
+end
+
+
+Window = Library:CreateWindow({
+    Title =
+        "<font color='#E8E8F0'><b>INSOMNIA</b></font> " ..
+        "<font color='#8585B5'>PREMIUM</font>",
+
+    Footer = "https://discord.gg/cdpjP9JtCK", 
+
+    NotifySide = "Right",
+
+    AutoShow = (not SilentLoad) and (not Config.ShowLoadingScreen),
+
+    ShowCustomCursor = true,
+    AlwaysOnTop = true,
+
+    CornerRadius = 10,
+    Font = Enum.Font.Gotham,
+
+    EnableSidebarResize = true,
+    MinSidebarWidth = 185,
+    SidebarCompactWidth = 48,
+
+    EnableCompacting = true,
+    DisableCompactingSnap = false,
+
+    DisableSearch = false,
+    GlobalSearch = true,
+
+    Animations = {
+        ToggleWindow = true,
+        TabSwitch = true,
+        Groupbox = true,
+        Dropdown = true,
+        KeyPicker = true,
+    },
+
+    TabTransitionTime = 0.20,
+    TabSwipeOffset = 14,
+    TabSwipeFrom = "bottom",
+
+    -- Tab buttons
+    TabButtonsStyle = {
+        Padding = 10,
+        Gap = 6,
+        CornerRadius = 9,
+
+        Indicator = true,
+        IndicatorWidth = 3,
+        IndicatorHeight = 20,
+    },
+})
+
+Library:UpdateColorsUsingRegistry()
+
+if Config.ShowLoadingScreen then
+    if not Stage(
+        4,
+        "Building interface",
+        "Preparing the main interface...",
+        "layout-dashboard",
+        1.5,
+        function()
+            task.wait(0.3)
+        end
+    ) then
+        return
+    end
+
+    if not Stage(
+        5,
+        "Ready",
+        "Launching Insomnia Premium...",
+        "check-circle",
+        1.5,
+        function()
+            task.wait(0.5)
+        end
+    ) then
+        return
+    end
+
+    Loading:Continue()
+end
+
+local Tabs = {
+    Combat = Window:AddTab({
+        Name = "Combat",
+        Icon = "crosshair",
+        SubTabs = true
+    }),
+
+    Visuals = Window:AddTab({
+        Name = "Visuals",
+        Icon = "eye",
+        SubTabs = true }),
+    World = Window:AddTab("World", "earth"),
+    Character = Window:AddTab("Character", "person-standing"),
+    Spoofer = Window:AddTab("Spoofer", "venetian-mask"),
+    Misc = Window:AddTab("Misc", "package"),
+    ["UI Settings"] = Window:AddTab("UI Settings", "settings"),
+}
+
+
+
+
+local R15_PARTS = {
+    "Head", "UpperTorso", "LowerTorso", "HumanoidRootPart",
+    "LeftUpperArm", "LeftLowerArm", "LeftHand",
+    "RightUpperArm", "RightLowerArm", "RightHand",
+    "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
+    "RightUpperLeg", "RightLowerLeg", "RightFoot",
+}
+
+
+
+
+local R15_LIMBS_DEFAULT = {}
+for _, part in ipairs(R15_PARTS) do
+    R15_LIMBS_DEFAULT[part] = not (part == "Head" or part == "UpperTorso" or part == "LowerTorso" or part == "HumanoidRootPart")
+end
+
+local SOUND_PRESETS = { "neverlose", "gamesense", "skeet", "rust", "bell", "bubble", "fatality", "baimware", "cod", "osu", "tf2", "tf2_crit", "minecraft", "laser", "rifk", "primordial", "click", "pop", "punch", "zap", "bonk" }
+local WEAPON_SLOTS = { "Primary", "Secondary", "Melee", "Knife" }
+local FOV_POSITIONS = { "screen center", "position on barrel", "position on target" }
+
+local TargetPartValues = { "Closest", "Random" }
+for _, part in ipairs(R15_PARTS) do
+    table.insert(TargetPartValues, part)
+end
+
+local function KeyedToggle(parent, key, text, cb, keyText, sync, mode)
+    local toggle = parent:AddToggle(key, {
+        Text = text,
+        Default = false,
+        Callback = cb,
+    })
+    toggle:AddKeyPicker(key .. "Keybind", {
+        Default = "",
+        SyncToggleState = sync ~= false,
+        Mode = mode or "Toggle",
+        NoUI = false,
+        Text = keyText or text,
+    })
+    return toggle
+end
+
+local function PlainToggle(parent, key, text, cb, extra)
+    local props = {
+        Text = text,
+        Default = false,
+        Callback = cb,
+    }
+    if extra then
+        for k, v in pairs(extra) do props[k] = v end
+    end
+    return parent:AddToggle(key, props)
+end
+
+local CombatSilentAim = Tabs.Combat:AddSubTab("Silent Aim", "crosshair")
+local CombatAimbot = Tabs.Combat:AddSubTab("Aimbot", "target")
+local CombatCounter = Tabs.Combat:AddSubTab("Counter", "shield")
+local CombatRagebot = Tabs.Combat:AddSubTab("Ragebot", "skull")
+
+local SilentAimMain = CombatSilentAim:AddLeftGroupbox("Main Settings")
+
+
+SilentAimMain:AddToggle("SilentAim", {
+    Text = "Silent Aim",
+    Default = false,
+    Tooltip = "Only works for 1 shot at a time so recommended for single shot weapons only",
+    Callback = function(Value) silentaimon = Value end
+}):AddKeyPicker("SilentAimKeybind", {
+    Default = "",
+    SyncToggleState = true,
+    Mode = "Toggle",
+    NoUI = false,
+})
+
+SilentAimMain:AddToggle("SilentAimWallCheck", {
+    Text = "Wall Check",
+    Default = false,
+    Callback = function(v) wallCheckSilent = v end,
+})
+
+SilentAimMain:AddToggle("IgnoreFov", {
+    Text = "Ignore FOV",
+    Default = false,
+    Callback = function(v) ignoresilentfov = v end,
+})
+
+SilentAimMain:AddSlider("Fovcircle", {
+    Text = "FOV Size",
+    Default = 10,
+    Min = 10,
+    Max = 1000,
+    Rounding = 0,
+    Callback = function(v)
+        silentaimonfov = v
+        if getgenv().Config then getgenv().Config.FOVRadius = v end
+    end,
+})
+
+SilentAimMain:AddDropdown("silentfovposition", {
+    Text = "FOV Position",
+    Values = FOV_POSITIONS,
+    Default = "screen center",
+    Callback = function(v) silentfovposition = v end,
+})
+
+local SilentFovToggle = SilentAimMain:AddToggle("silentaimfovshow", {
+    Text = "Show FOV",
+    Default = true,
+    Callback = function(v)
+        showsilentaimonfov = v
+        if getgenv().Config then getgenv().Config.ShowFOV = v end
+    end,
+})
+SilentFovToggle:AddColorPicker("SilentAimColorPicker", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Title = "Silent Aim FOV Color",
+    Resizable = true,
+    Callback = function(value)
+        local c = typeof(value) == "Color3" and value
+            or (typeof(value) == "table" and value.Value)
+            or (value and value.Color)
+            or Color3.fromRGB(255, 255, 255)
+        silentaimonfovcolor = c
+        if getgenv().Config then getgenv().Config.FOVColor = c end
+        if FOV and typeof(FOV) == "table" then
+            pcall(function() FOV.Color = c end)
+        end
+    end,
+})
+
+local SilentAimTarget = CombatSilentAim:AddRightGroupbox("Target Settings")
+
+SilentAimTarget:AddDropdown("silenttargetpart", {
+    Text = "Target Part",
+    Values = TargetPartValues,
+    Default = "Head",
+    Callback = function(v) silenttargetpart = v end,
+})
+
+SilentAimTarget:AddSlider("silenthitchance", {
+    Text = "Hit Chance",
+    Default = 100,
+    Min = 0,
+    Max = 100,
+    Rounding = 0,
+    Suffix = "%",
+    Callback = function(v) silenthitchance = v end,
+})
+
+SilentAimTarget:AddSlider("silentreactiontime", {
+    Text = "Reaction Time",
+    Default = 0,
+    Min = 0,
+    Max = 1000,
+    Rounding = 0,
+    Suffix = "ms",
+    Callback = function(v) silentreactiontime = v end,
+})
+
+SilentAimTarget:AddSlider("silentforgettime", {
+    Text = "Forget Time",
+    Default = 1,
+    Min = 0,
+    Max = 10,
+    Rounding = 2,
+    Suffix = "s",
+    Callback = function(v) silentforgettime = v end,
+})
+
+SilentAimTarget:AddToggle("silentlimitdistance", {
+    Text = "Limit Distance",
+    Default = false,
+    Callback = function(v) silentlimitdistance = v end,
+})
+
+SilentAimTarget:AddToggle("silentdisableonflash", {
+    Text = "Disable on Flash",
+    Default = false,
+    Callback = function(v) silentdisableonflash = v end,
+})
+
+local DistanceSettings = SilentAimTarget:AddDependencyBox()
+DistanceSettings:AddSlider("silentmaxdistance", {
+    Text = "Max Distance",
+    Default = 250,
+    Min = 10,
+    Max = 1000,
+    Rounding = 0,
+    Suffix = "s",
+    Callback = function(v) silentmaxdistance = v end,
+})
+DistanceSettings:SetupDependencies({ { Toggles.silentlimitdistance, true } })
+
+local RandomSettings = SilentAimTarget:AddDependencyBox()
+RandomSettings:AddSlider("silentheadshotchance", {
+    Text = "Headshot Chance",
+    Default = 65,
+    Min = 0,
+    Max = 100,
+    Rounding = 0,
+    Suffix = "%",
+    Callback = function(v) silentheadshotchance = v end,
+})
+RandomSettings:SetupDependencies({ { Options.silenttargetpart, "Random" } })
+
+local ClosestSettings = SilentAimTarget:AddDependencyBox()
+ClosestSettings:AddDropdown("silentclosestpartblacklist", {
+    Text = "Closest Part Blacklist",
+    Values = R15_PARTS,
+    Default = R15_LIMBS_DEFAULT,
+    Multi = true,
+    Callback = function(v) silentclosestpartblacklist = v end,
+})
+ClosestSettings:SetupDependencies({ { Options.silenttargetpart, "Closest" } })
+
+local AimbotBox = CombatAimbot:AddLeftGroupbox("Aimbot")
+
+KeyedToggle(AimbotBox, "Aimbot", "Aimbot", function(v) aimboton = v end, "Aimbot Keybind")
+
+AimbotBox:AddToggle("AimbotWallCheck", {
+    Text = "Wall Check",
+    Default = false,
+    Callback = function(v)
+        wallCheckAim = v
+        getgenv().wallCheckAim = v
+    end,
+})
+
+AimbotBox:AddSlider("Smoothness", {
+    Text = "Smoothness",
+    Default = 1,
+    Min = 1,
+    Max = 100,
+    Rounding = 0,
+    Callback = function(v) lastSmoothnessValue = v end,
+})
+
+AimbotBox:AddSlider("AimFovcircle", {
+    Text = "FOV Size",
+    Default = 10,
+    Min = 10,
+    Max = 1000,
+    Rounding = 0,
+    Callback = function(v)
+        aimbotfov = v
+        if getgenv().AimbotConfig then getgenv().AimbotConfig.FOVRadius = v end
+    end,
+})
+
+AimbotBox:AddDropdown("aimbotfovposition", {
+    Text = "FOV Position",
+    Values = FOV_POSITIONS,
+    Default = "screen center",
+    Callback = function(v) aimbotfovposition = v end,
+})
+
+local ShowAimbotFovToggle = AimbotBox:AddToggle("ShowaimbotFFov", {
+    Text = "Show FOV",
+    Default = true,
+    Callback = function(v)
+        showaimbotfov = v
+        if getgenv().AimbotConfig then getgenv().AimbotConfig.ShowFOV = v end
+    end,
+})
+ShowAimbotFovToggle:AddColorPicker("AimbotColorPicker", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Title = "Aimbot FOV Color",
+    Resizable = true,
+    Callback = function(v)
+        if getgenv().AimbotConfig then getgenv().AimbotConfig.FOVColor = v end
+    end,
+})
+
+AimbotBox:AddDropdown("aimbottargetpart", {
+    Text = "Target Part",
+    Values = R15_PARTS,
+    Default = "Head",
+    Callback = function(v) aimbottargetpart = v end,
+})
+
+AimbotBox:AddToggle("aimbotclosestpart", {
+    Text = "Closest Part",
+    Default = false,
+    Callback = function(v) aimbotclosestpart = v end,
+})
+
+AimbotBox:AddSlider("aimbotreactiontime", {
+    Text = "Reaction Time",
+    Default = 0,
+    Min = 0,
+    Max = 1000,
+    Rounding = 0,
+    Suffix = "ms",
+    Callback = function(v) aimbotreactiontime = v end,
+})
+
+AimbotBox:AddSlider("aimbotforgettime", {
+    Text = "Forget Time",
+    Default = 1,
+    Min = 0,
+    Max = 10,
+    Rounding = 2,
+    Suffix = "s",
+    Callback = function(v) aimbotforgettime = v end,
+})
+
+local CounterBox = CombatCounter:AddLeftGroupbox("Counter")
+
+CounterYDistance, CounterCooldown = 25, 0.35
+
+KeyedToggle(CounterBox, "CounterToggle", "Counter", function(v) counteron = v end, "Counter Keybind")
+
+CounterBox:AddDropdown("CounterMode", {
+    Values = { "Underground", "Translocate V1", "Translocate V2", "Void", "Void V2", "UE Counter", "Solix Counter","Anti UE Counter"},
+    Default = "Underground",
+    Text = "Counter Mode",
+    Callback = function(v)
+        countermode = v
+        updateCounterUI()
+    end,
+})
+
+CounterWeaponSlot = "Melee"
+
+CounterBox:AddDropdown("CounterWeaponSlot", {
+    Values = WEAPON_SLOTS,
+    Default = "Primary",
+    Text = "Weapon Slot",
+    Tooltip = "Which weapon slot to rage with.",
+    Callback = function(v) CounterWeaponSlot = v end,
+})
+local CounterTranslocateSlider = CounterBox:AddSlider("CounterTranslocatepotition", {
+    Text = "Translocate Position",
+    Default = 1,
+    Min = 1,
+    Max = 5,
+    Rounding = 1,
+    Callback = function(v) CounterTranslocatepotition = v end,
+})
+CounterTranslocateSlider:SetVisible(false)
+
+local CounterYDistanceSlider = CounterBox:AddSlider("CounterYDistance", {
+    Text = "Climb Distance",
+    Default = 25,
+    Min = 5,
+    Max = 1000,
+    Rounding = 0,
+    Callback = function(v) CounterYDistance = v end,
+})
+CounterYDistanceSlider:SetVisible(false)
+
+local CounterCooldownSlider = CounterBox:AddSlider("CounterCooldown", {
+    Text = "Climb Interval",
+    Default = 0.35,
+    Min = 0.05,
+    Max = 1,
+    Rounding = 2,
+    Callback = function(v) CounterCooldown = v end,
+})
+CounterCooldownSlider:SetVisible(false)
+
+function updateCounterUI()
+    local mode = countermode or "Underground"
+    CounterTranslocateSlider:SetVisible(mode == "Translocate V1" or mode == "Translocate V2")
+    local showClimb = mode == "UE Counter"
+    CounterYDistanceSlider:SetVisible(showClimb)
+    CounterCooldownSlider:SetVisible(showClimb)
+end
+task.defer(updateCounterUI)
+
+local RageBox = CombatRagebot:AddLeftGroupbox("Ragebot")
+
+voidspamon, voidspammode, ragebotmode = false, "Voidspam V1", "normal"
+
+KeyedToggle(RageBox, "RagebotToggle", "Enable Ragebot", function(v) rageboton = v end, "Ragebot Keybind")
+
+KeyedToggle(RageBox, "VoidspamToggle", "Enable Voidspam", function(v)
+    voidspamon = v
+    updateVoidspamUI()
+end, "Voidspam Keybind")
+
+RageBox:AddDropdown("RageWeaponSlot", {
+    Values = WEAPON_SLOTS,
+    Default = "Primary",
+    Text = "Weapon Slot",
+    Tooltip = "Which weapon slot to rage with.",
+    Callback = function(v) ragebotWeaponSlot = v end,
+})
+
+RageBox:AddDropdown("RagebotPosition", {
+    Values = { "normal", "anti sleepy & translocation", "custom" },
+    Default = "normal",
+    Text = "Position Mode",
+    Callback = function(v)
+        ragebotmode = v
+        updateVoidspamUI()
+    end,
+})
+
+
+isTeammate = isTeammate or function(plr)
+    return plr == Player or (Player.Team and plr.Team == Player.Team)
+end
+
+local function getClosestVoidedPlayer()
+    local closest, dist = nil, math.huge
+    local myRoot = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return nil end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if not isTeammate(plr) and plr.Character then
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local pos = hrp.Position
+                if math.abs(pos.X) > 5000 or math.abs(pos.Y) > 5000 or math.abs(pos.Z) > 5000 then
+                    local d = (myRoot.Position - pos).Magnitude
+                    if d < dist then
+                        dist = d
+                        closest = plr
+                    end
+                end
+            end
+        end
+    end
+    return closest
+end
+
+local function getTargetList()
+    local list = { "normal", "voided player" }
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if not isTeammate(plr) then
+            list[#list + 1] = plr.Name
+        end
+    end
+    return list
+end
+
+local dropdown = RageBox:AddDropdown("Ragebottarget", {
+    Values = getTargetList(),
+    Default = "normal",
+    Text = "Ragebot target",
+    Callback = function(v)
+        if v == "normal" then
+            ragebotmode = "normal"
+            ragebottarget = nil 
+        elseif v == "voided player" then
+            ragebottarget = getClosestVoidedPlayer()
+        else
+            local plr = Players:FindFirstChild(v)
+            if plr then
+                ragebottarget = plr
+            else
+                ragebottarget = nil
+            end
+        end
+        updateVoidspamUI()
+    end,
+})
+
+local function refresh()
+    local newList = getTargetList()
+    
+    if dropdown then
+        if type(dropdown.Refresh) == "function" then
+            pcall(function() dropdown:Refresh(newList) end)
+        
+        elseif type(dropdown.Update) == "function" then
+            pcall(function() 
+                dropdown.Values = newList 
+                dropdown:Update() 
+            end)
+        
+        elseif dropdown.Values then
+            dropdown.Values = newList
+        end
+    end
+
+    if ragebottarget and not ragebottarget.Parent then
+        ragebotmode = "normal"
+        ragebottarget = nil
+        if type(dropdown.SetValue) == "function" then
+            pcall(function() dropdown:SetValue("normal") end)
+        elseif type(dropdown.Set) == "function" then
+            pcall(function() dropdown:Set("normal") end)
+        end
+    end
+end
+
+Players.PlayerAdded:Connect(function(plr)
+    plr:GetPropertyChangedSignal("Team"):Connect(refresh)
+    refresh()
+end)
+
+Players.PlayerRemoving:Connect(refresh)
+
+for _, plr in ipairs(Players:GetPlayers()) do
+    plr:GetPropertyChangedSignal("Team"):Connect(refresh)
+end
+local CustomRageXSlider = RageBox:AddSlider("CustomRageX", {
+    Text = "Custom X Offset",
+    Default = 0,
+    Min = -10,
+    Max = 10,
+    Rounding = 0,
+    Callback = function(v) customrageX = v end,
+})
+local CustomRageYSlider = RageBox:AddSlider("CustomRageY", {
+    Text = "Custom Y Offset",
+    Default = 0,
+    Min = -10,
+    Max = 10,
+    Rounding = 0,
+    Callback = function(v) customrageY = v end,
+})
+local CustomRageZSlider = RageBox:AddSlider("CustomRageZ", {
+    Text = "Custom Z Offset",
+    Default = 0,
+    Min = -10,
+    Max = 10,
+    Rounding = 0,
+    Callback = function(v) customrageZ = v end,
+})
+
+local VoidspamModeDropdown = RageBox:AddDropdown("VoidspamMode", {
+    Values = { "Voidspam V1", "Voidspam V2" },
+    Default = "Voidspam V1",
+    Text = "Voidspam Mode",
+    Callback = function(v)
+        voidspammode = v
+        updateVoidspamUI()
+    end,
+})
+
+local ShootAttemptsSlider = RageBox:AddSlider("ShootAttempts", {
+    Text = "Attempts Per Target",
+    Default = 5,
+    Min = 1,
+    Max = 15,
+    Rounding = 0,
+    Tooltip = "Total shots fired at one target before the cycle ends.",
+    Callback = function(v)
+        StrawCfg.ShootAttempts = v
+        getgenv().ShootAttempts = v
+    end,
+})
+
+local MissStreakVoidSlider = RageBox:AddSlider("MissStreakVoid", {
+    Text = "Misses Before Abort",
+    Default = 3,
+    Min = 1,
+    Max = 10,
+    Rounding = 0,
+    Tooltip = "Consecutive misses that end the cycle early.",
+    Callback = function(v)
+        StrawCfg.MissStreakVoid = v
+        getgenv().MissStreakVoid = v
+    end,
+})
+
+local BurstShotsSlider = RageBox:AddSlider("BurstShots", {
+    Text = "Burst Size",
+    Default = 3,
+    Min = 1,
+    Max = 8,
+    Rounding = 0,
+    Tooltip = "Shots fired back-to-back per attempt.",
+    Callback = function(v) StrawCfg.BurstShots = v end,
+})
+
+local BurstDelaySlider = RageBox:AddSlider("BurstDelay", {
+    Text = "Burst Spacing",
+    Default = 0.008,
+    Min = 0.004,
+    Max = 0.05,
+    Rounding = 3,
+    Suffix = "s",
+    Tooltip = "Delay between shots inside a burst.",
+    Callback = function(v) StrawCfg.BurstDelay = v end,
+})
+
+local ShootGapSlider = RageBox:AddSlider("ShootGap", {
+    Text = "Retry Delay",
+    Default = 0.012,
+    Min = 0.004,
+    Max = 0.05,
+    Rounding = 3,
+    Suffix = "s",
+    Tooltip = "Delay before starting a new cycle after one ends.",
+    Callback = function(v)
+        StrawCfg.ShootGap = v
+        getgenv().ShootGap = v
+    end,
+})
+
+if not getgenv().StrawCfg then
+    getgenv().StrawCfg = { AttackTime = 0.55, VoidWindow = 0.18 }
+end
+StrawCfg = getgenv().StrawCfg
+
+
+local VoidspamCycleLengthSlider = RageBox:AddSlider("VoidspamCycleLength", {
+    Text = "Attack Time",
+    Default = 0.55,
+    Min = 0.01,
+    Max = 2.0,
+    Rounding = 2,
+    Suffix = "s",
+    Callback = function(v)
+        if StrawCfg then StrawCfg.AttackTime = v end
+    end,
+})
+
+local VoidspamWindowSlider = RageBox:AddSlider("VoidspamWindow", {
+    Text = "Void Time",
+    Default = 0.18,
+    Min = 0.01,
+    Max = 2,
+    Rounding = 2,
+    Suffix = "s",
+    Callback = function(v)
+        if StrawCfg then StrawCfg.VoidWindow = v end
+    end,
+})
+
+for _, el in ipairs({ CustomRageXSlider, CustomRageYSlider, CustomRageZSlider, VoidspamModeDropdown, ShootAttemptsSlider, MissStreakVoidSlider, BurstShotsSlider, BurstDelaySlider, ShootGapSlider, VoidspamCycleLengthSlider, VoidspamWindowSlider }) do
+    el:SetVisible(false)
+end
+
+RageBox:AddToggle("VoidSafety", {
+    Text = "Health Lead",
+    Default = false,
+    Tooltip = "Voids automatically when your health lead is below the threshold.",
+    Callback = function(v) Voidsafe = v end,
+})
+
+RageBox:AddSlider("HealthDifference", {
+    Default = 10,
+    Min = 0,
+    Max = 150,
+    Rounding = 0,
+    Tooltip = "Voids if your health minus enemy health drops below this.",
+    Callback = function(v) voidsavediffrencehp = v end,
+})
+
+function updateVoidspamUI()
+    local v2 = voidspamon and voidspammode == "Voidspam V2"
+    local v1 = voidspamon and voidspammode == "Voidspam V1"
+    local custom = ragebotmode == "custom"
+    VoidspamModeDropdown:SetVisible(voidspamon)
+    CustomRageXSlider:SetVisible(custom)
+    CustomRageYSlider:SetVisible(custom)
+    CustomRageZSlider:SetVisible(custom)
+    ShootAttemptsSlider:SetVisible(v2)
+    MissStreakVoidSlider:SetVisible(v2)
+    BurstShotsSlider:SetVisible(v2)
+    BurstDelaySlider:SetVisible(v2)
+    ShootGapSlider:SetVisible(v2)
+    VoidspamCycleLengthSlider:SetVisible(v1)
+    VoidspamWindowSlider:SetVisible(v1)
+end
+task.defer(updateVoidspamUI)
+
+
+local RagePreviewBox = CombatRagebot:AddRightGroupbox("Position Preview")
+
+local Players = game:GetService("Players")
+local InsertService = game:GetService("InsertService")
+local Player = Players.LocalPlayer
+
+local PreviewCamera = Instance.new("Camera")
+PreviewCamera.FieldOfView = 45
+
+local CAM_POS = Vector3.new(14, 11, 14)
+local CAM_FOCUS = Vector3.new(0, 1.5, 0)
+
+local ME_COLOR = Color3.fromRGB(65, 145, 255)
+local ME_OUTLINE = Color3.fromRGB(160, 210, 255)
+local TARGET_COLOR = Color3.fromRGB(255, 75, 75)
+local TARGET_OUTLINE = Color3.fromRGB(255, 160, 160)
+local GAP_COLOR = Color3.fromRGB(255, 210, 50)
+local FLOOR_COLOR = Color3.fromRGB(16, 16, 20)
+local GRID_COLOR = Color3.fromRGB(38, 38, 45)
+
+local CurrentScene
+local CurrentMarker
+local CurrentGap
+local LastOffset
+local PositionViewport
+local RefreshPreview
+
+local function GetPreviewOffset()
+    local mode = ragebotmode or "normal"
+    if mode == "anti sleepy & translocation" then
+        return Vector3.new(0, -1, 4)
+    elseif mode == "custom" then
+        return Vector3.new(customrageX or 0, customrageY or 0, customrageZ or 0)
+    end
+    return Vector3.new(0, 3, 4)
+end
+
+local function NewPart(parent, name, size, cf, color, material, transparency)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Size = size
+    p.CFrame = cf
+    p.Color = color or Color3.fromRGB(255, 255, 255)
+    p.Material = material or Enum.Material.SmoothPlastic
+    p.Transparency = transparency or 0
+    p.Anchored = true
+    p.CanCollide = false
+    p.CastShadow = false
+    p.CanQuery = false
+    p.Parent = parent
+    return p
+end
+
+local function MakeRing(container, color, radius, y, transparency, thickness)
+    local ring = NewPart(container, "Ring",
+        Vector3.new(radius * 2, thickness or 0.1, radius * 2),
+        CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90)),
+        color, Enum.Material.Neon, transparency or 0)
+    ring.Shape = Enum.PartType.Cylinder
+    return ring
+end
+
+local function MakeFloor(world, floorY)
+    NewPart(world, "Ground", Vector3.new(24, 0.2, 24), CFrame.new(0, floorY - 0.1, 0), FLOOR_COLOR)
+    
+    local gridY = floorY + 0.02
+    for i = -10, 10, 2 do
+        if i ~= 0 then
+            NewPart(world, "GridX", Vector3.new(20, 0.04, 0.05), CFrame.new(0, gridY, i), GRID_COLOR)
+            NewPart(world, "GridZ", Vector3.new(0.05, 0.04, 20), CFrame.new(i, gridY, 0), GRID_COLOR)
+        end
+    end
+    
+    NewPart(world, "AxisX", Vector3.new(20, 0.05, 0.1), CFrame.new(0, gridY + 0.02, 0), Color3.fromRGB(220, 85, 85), Enum.Material.Neon, 0.5)
+    NewPart(world, "AxisZ", Vector3.new(0.1, 0.05, 20), CFrame.new(0, gridY + 0.02, 0), Color3.fromRGB(95, 205, 125), Enum.Material.Neon, 0.5)
+end
+
+
+local function LoadAvatar(container, userId, highlightColor, outlineColor)
+    local success, char = pcall(function()
+        return Players:CreateHumanoidModelFromUserIdAsync(userId)
+    end)
+
+    if not success or not char then
+        warn("[Insomnia] Failed to load avatar:", userId, char)
+        return nil
+    end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart")
+
+    if not hum or not root then
+        char:Destroy()
+        warn("[Insomnia] Invalid avatar:", userId)
+        return nil
+    end
+
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if animator then
+        animator:Destroy()
+    end
+
+    for _, v in ipairs(char:GetDescendants()) do
+        if v:IsA("BasePart") then
+            v.Anchored = false
+            v.CanCollide = false
+            v.CanTouch = false
+            v.CanQuery = false
+            v.CastShadow = false
+            v.Massless = true
+
+        elseif v:IsA("Script") or v:IsA("LocalScript") or v:IsA("Tool") then
+            v:Destroy()
+        end
+    end
+
+    char.PrimaryPart = root
+    char.Parent = container
+
+    char:PivotTo(CFrame.new())
+
+    local highlight = Instance.new("Highlight")
+    highlight.FillColor = highlightColor
+    highlight.FillTransparency = 1
+    highlight.OutlineColor = outlineColor
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = char
+
+    return char
+end
+
+
+local function BuildScene()
+    local scene = Instance.new("Model")
+    scene.Name = "RagePositionScene"
+
+    local anchor = NewPart(scene, "Anchor", Vector3.new(0.2, 0.2, 0.2), CFrame.new(), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, 1)
+    scene.PrimaryPart = anchor
+
+    local world = Instance.new("WorldModel")
+    world.Name = "World"
+    world.Parent = scene
+    
+    local light = Instance.new("PointLight")
+    light.Brightness = 2
+    light.Range = 30
+    light.Color = Color3.new(1, 1, 1)
+    light.Parent = anchor
+
+    local floorY = -3.1
+    MakeFloor(world, floorY)
+
+    local targetAvatar = LoadAvatar(world, 1, TARGET_COLOR, TARGET_OUTLINE)
+    targetAvatar:PivotTo(CFrame.new())
+    MakeRing(world, TARGET_OUTLINE, 2.5, floorY + 0.05, 0.2, 0.15)
+
+    CurrentMarker = LoadAvatar(world, Player.UserId, ME_COLOR, ME_OUTLINE)
+    MakeRing(world, ME_OUTLINE, 1.8, floorY + 0.05, 0.2, 0.15)
+
+    CurrentGap = NewPart(world, "GapLine", Vector3.new(0.12, 0.12, 1), CFrame.new(), GAP_COLOR, Enum.Material.Neon, 0)
+    
+    local capA = NewPart(CurrentGap, "CapA", Vector3.new(0.25, 0.25, 0.25), CFrame.new(), GAP_COLOR, Enum.Material.Neon, 0)
+    capA.Shape = Enum.PartType.Ball
+    local capB = NewPart(CurrentGap, "CapB", Vector3.new(0.25, 0.25, 0.25), CFrame.new(), GAP_COLOR, Enum.Material.Neon, 0)
+    capB.Shape = Enum.PartType.Ball
+
+    return scene, floorY
+end
+
+local function ApplyFixedCamera()
+    PositionViewport:SetCameraCFrame(CFrame.lookAt(CAM_POS, CAM_FOCUS))
+    PositionViewport:SetFieldOfView(45)
+end
+
+local function PlaceDynamic(offset)
+    if not CurrentMarker or not CurrentMarker.Parent then return end
+    local aim = Vector3.new(0, offset.Y, 0)
+    local look = aim - offset
+    local cf
+    if offset.Magnitude < 0.01 or look.Magnitude < 0.05 then
+        cf = CFrame.new(offset)
+    else
+        cf = CFrame.lookAt(offset, aim)
+    end
+    CurrentMarker:PivotTo(cf)
+
+    if CurrentGap and CurrentGap.Parent then
+        local flat = Vector3.new(offset.X, 0, offset.Z)
+        local gap = flat.Magnitude
+        if gap < 0.15 then
+            CurrentGap.Transparency = 1
+            if CurrentGap:FindFirstChild("CapA") then
+                CurrentGap.CapA.Transparency = 1
+                CurrentGap.CapB.Transparency = 1
+            end
+        else
+            CurrentGap.Transparency = 0
+            CurrentGap.Size = Vector3.new(0.12, 0.12, gap)
+            local mid = Vector3.new(0, -3.0, 0) + (flat * 0.5)
+            CurrentGap.CFrame = CFrame.lookAt(mid, mid + flat.Unit)
+
+            if CurrentGap:FindFirstChild("CapA") then
+                CurrentGap.CapA.Transparency = 0
+                CurrentGap.CapB.Transparency = 0
+                local a = mid - flat.Unit * (gap * 0.5)
+                local b = mid + flat.Unit * (gap * 0.5)
+                CurrentGap.CapA.CFrame = CFrame.new(a)
+                CurrentGap.CapB.CFrame = CFrame.new(b)
+            end
+        end
+    end
+end
+
+local function RenderScene(offset)
+    local ok, scene, floorY = pcall(BuildScene)
+    if not ok or not scene then return end
+    PositionViewport:SetObject(scene)
+    if CurrentScene then CurrentScene:Destroy() end
+    CurrentScene = scene
+    pcall(ApplyFixedCamera)
+    pcall(PlaceDynamic, offset)
+end
+
+local InitialScene = BuildScene()
+
+PositionViewport = RagePreviewBox:AddViewport("RagePositionPreview", {
+    Object = InitialScene,
+    Camera = PreviewCamera,
+    Clone = false,
+    Interactive = true,
+    AutoFocus = false,
+    Height = 240,
+})
+PositionViewport:SetVisible(true)
+PositionViewport:SetInteractive(true)
+ApplyFixedCamera()
+
+RefreshPreview = function(force)
+    local offset = GetPreviewOffset()
+    if force == true or not CurrentScene then
+        LastOffset = offset
+        RenderScene(offset)
+    elseif (not LastOffset) or (offset - LastOffset).Magnitude > 0.01 then
+        LastOffset = offset
+        pcall(PlaceDynamic, offset)
+    end
+end
+
+task.spawn(function()
+    task.wait(1)
+    pcall(RefreshPreview, true)
+    while true do
+        pcall(RefreshPreview, false)
+        task.wait(0.35)
+    end
+end)
+
+local SubTabESP = Tabs.Visuals:AddSubTab("ESP", "users")
+local SubTabHUD = Tabs.Visuals:AddSubTab("HUD", "layout-dashboard")
+local SubTabModels = Tabs.Visuals:AddSubTab("Models", "box")
+
+local ESPPlayersBox = SubTabESP:AddLeftGroupbox("ESP Players")
+
+local ChamsToggle = ESPPlayersBox:AddToggle("Chams", {
+    Text = "Chams",
+    Default = false,
+    Callback = function(v) chamson = v end,
+})
+ChamsToggle:AddColorPicker("ChamsColor", {
+    Default = Color3.fromRGB(24, 24, 24),
+    Title = "Chams Color",
+    Callback = function(v)
+        _G.ChamsColor = v
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player.Character then
+                local cham = player.Character:FindFirstChild("__strawCham")
+                if cham then cham.FillColor = v end
+            end
+        end
+    end,
+})
+
+getgenv().ESPSettings = getgenv().ESPSettings or {
+    BoxesOn = false,
+    HealthBarOn = false,
+    BoxColor = Color3.fromRGB(24, 24, 24),
+}
+local ESPSettings = getgenv().ESPSettings
+
+local BoxEspToggle = ESPPlayersBox:AddToggle("boxesp", {
+    Text = "Box ESP",
+    Default = false,
+    Callback = function(v) ESPSettings.BoxesOn = v end,
+})
+BoxEspToggle:AddColorPicker("boxespcolor", {
+    Default = Color3.fromRGB(24, 24, 24),
+    Title = "Box ESP Color",
+    Callback = function(v) ESPSettings.BoxColor = v end,
+})
+
+ESPPlayersBox:AddToggle("boxesp3d", {
+    Text = "3D Box",
+    Default = false,
+    Callback = function(v) boxesp3d = v end,
+})
+
+local SkeletonEspToggle = ESPPlayersBox:AddToggle("skeletonesp", {
+    Text = "Skeleton",
+    Default = false,
+    Callback = function(v) skeletonesp = v end,
+})
+SkeletonEspToggle:AddColorPicker("skeletonespcolor", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Title = "Skeleton Color",
+    Callback = function(v) skeletonespcolor = v end,
+})
+
+ESPPlayersBox:AddToggle("hpbaresp", {
+    Text = "Health ESP",
+    Default = false,
+    Callback = function(v) ESPSettings.HealthBarOn = v end,
+})
+
+ESPPlayersBox:AddToggle("rankesp", {
+    Text = "Rank ESP",
+    Default = false,
+    Callback = function(v) rankespon = v end,
+})
+
+local function ESPLabelToggle(key, text, colorKey, colorTitle, toggleVar, colorVar)
+    local t = ESPPlayersBox:AddToggle(key, {
+        Text = text,
+        Default = false,
+        Callback = function(v) _G[toggleVar] = v end,
+    })
+    t:AddColorPicker(colorKey, {
+        Default = Color3.fromRGB(255, 255, 255),
+        Title = colorTitle,
+        Callback = function(v) _G[colorVar] = v end,
+    })
+end
+
+ESPLabelToggle("nameesp", "Name", "nameespcolor", "Name Color", "nameesp", "nameespcolor")
+ESPLabelToggle("weaponesp", "Weapon", "weaponespcolor", "Weapon Color", "weaponesp", "weaponespcolor")
+ESPLabelToggle("distanceesp", "Distance", "distanceespcolor", "Distance Color", "distanceesp", "distanceespcolor")
+
+local IndicatorsBox = SubTabHUD:AddLeftGroupbox("Indicators")
+
+IndicatorsBox:AddToggle("countertext", {
+    Text = "Counter Text",
+    Default = false,
+    Callback = function(v) countertext = v end,
+})
+
+IndicatorsBox:AddToggle("ragebottext", {
+    Text = "Ragebot Text",
+    Default = false,
+    Callback = function(v) ragebottext = v end,
+})
+
+IndicatorsBox:AddDivider()
+local RagebotFovToggle = IndicatorsBox:AddToggle("ragebotfov", {
+    Text = "Ragebot FOV",
+    Default = false,
+    Callback = function(v) ragebotfov = v end,
+})
+RagebotFovToggle:AddColorPicker("FovColor1", {
+    Default = Color3.fromRGB(170, 40, 50),
+    Title = "FOV Primary Color",
+    Callback = function(v) fovcolor1 = v end,
+})
+RagebotFovToggle:AddColorPicker("FovColor2", {
+    Default = Color3.fromRGB(255, 110, 120),
+    Title = "FOV Gradient Color",
+    Callback = function(v) fovcolor2 = v end,
+})
+
+
+local FovDep = IndicatorsBox:AddDependencyBox()
+FovDep:AddDropdown("FovPositionMode", {
+    Text = "Position",
+    Values = { "Screen Center", "Mouse"},
+    Default = "Screen Center",
+    Callback = function(v) fovpositionmode = v end,
+})
+FovDep:AddSlider("FovRadius", {
+    Text = "FOV Radius",
+    Default = 120,
+    Min = 30,
+    Max = 500,
+    Rounding = 0,
+    Callback = function(v) fovradius = v end,
+})
+FovDep:AddSlider("FovFillAlpha", {
+    Text = "Fill Transparency",
+    Default = 0.92,
+    Min = 0,
+    Max = 1.00,
+    Rounding = 2,
+    Callback = function(v) fovfillalpha = v end,
+})
+FovDep:AddSlider("FovSpinSpeed", {
+    Text = "Gradient Spin Speed",
+    Default = 90,
+    Min = 0,
+    Max = 360,
+    Rounding = 0,
+    Callback = function(v) fovspinspeed = v end,
+})
+FovDep:SetupDependencies({ { Toggles.ragebotfov, true } })
+
+local CrosshairBox = SubTabHUD:AddLeftGroupbox("Crosshair")
+
+KeyedToggle(CrosshairBox, "crosshairon", "Enable Crosshair", function(v) crosshairon = v end, "Crosshair Keybind")
+
+CrosshairBox:AddSlider("crosshairlength", {
+    Text = "Length",
+    Default = 10,
+    Min = 1,
+    Max = 50,
+    Rounding = 0,
+    Callback = function(v) crosshairlength = v end,
+})
+
+CrosshairBox:AddSlider("crosshairgap", {
+    Text = "Gap",
+    Default = 5,
+    Min = 0,
+    Max = 30,
+    Rounding = 0,
+    Callback = function(v) crosshairgap = v end,
+})
+
+CrosshairBox:AddSlider("crosshairthickness", {
+    Text = "Thickness",
+    Default = 2,
+    Min = 1,
+    Max = 8,
+    Rounding = 0,
+    Callback = function(v) crosshairthickness = v end,
+})
+
+CrosshairBox:AddToggle("crosshairspin", {
+    Text = "Crosshair Spin",
+    Default = false,
+    Callback = function(v) crosshairspin = v end,
+})
+
+CrosshairBox:AddSlider("crosshairspinspeed", {
+    Text = "Spin Speed",
+    Default = 1,
+    Min = 0.1,
+    Max = 10,
+    Rounding = 1,
+    Callback = function(v) crosshairspinspeed = v end,
+})
+
+local CrosshairOutlineToggle = CrosshairBox:AddToggle("crosshairoutline", {
+    Text = "Outline",
+    Default = true,
+    Callback = function(v) crosshairoutline = v end,
+})
+CrosshairOutlineToggle:AddColorPicker("crosshairoutlinecolor", {
+    Default = Color3.fromRGB(0, 0, 0),
+    Title = "Outline Color",
+    Callback = function(v) crosshairoutlinecolor = v end,
+})
+
+CrosshairBox:AddDropdown("crosshairmode", {
+    Text = "Position",
+    Values = { "center", "mouse" },
+    Default = "center",
+    Callback = function(v) crosshairmode = v end,
+})
+
+CrosshairBox:AddToggle("crosshairdot", {
+    Text = "Center Dot",
+    Default = false,
+    Callback = function(v) crosshairdot = v end,
+})
+
+CrosshairBox:AddSlider("crosshairdotsize", {
+    Text = "Dot Size",
+    Default = 2,
+    Min = 1,
+    Max = 6,
+    Rounding = 0,
+    Callback = function(v) crosshairdotsize = v end,
+})
+
+CrosshairBox:AddToggle("crosshairpulse", {
+    Text = "Pulse",
+    Default = false,
+    Callback = function(v) crosshairpulse = v end,
+})
+
+CrosshairBox:AddSlider("crosshairpulsespeed", {
+    Text = "Pulse Speed",
+    Default = 2,
+    Min = 0.5,
+    Max = 10,
+    Rounding = 1,
+    Callback = function(v) crosshairpulsespeed = v end,
+})
+
+local TargetHudBox = SubTabHUD:AddRightGroupbox("Target Hud")
+
+KeyedToggle(TargetHudBox, "TargetHUD", "Target Hud", function(v) getgenv().targethudon = v end, "Target Hud Keybind")
+
+local SoundBox = SubTabHUD:AddRightGroupbox("Sound")
+
+SoundBox:AddToggle("shootsoundon", {
+    Text = "Shoot Sound",
+    Default = false,
+    Callback = function(v) shootsoundon = v end,
+})
+
+SoundBox:AddDropdown("shootsoundid", {
+    Values = SOUND_PRESETS,
+    Default = "neverlose",
+    Text = "Shoot Sound",
+    Callback = function(v) shootsoundid = v end,
+})
+
+SoundBox:AddSlider("shootsoundvolume", {
+    Text = "Shoot Volume",
+    Default = 0.3,
+    Min = 0,
+    Max = 5,
+    Rounding = 1,
+    Callback = function(v) shootsoundvolume = v end,
+})
+
+SoundBox:AddToggle("hitsoundon", {
+    Text = "Hit Sound",
+    Default = false,
+    Callback = function(v) hitsoundon = v end,
+})
+
+SoundBox:AddDropdown("hitsoundid", {
+    Values = SOUND_PRESETS,
+    Default = "neverlose",
+    Text = "Hit Sound",
+    Callback = function(v) hitsoundid = v end,
+})
+
+SoundBox:AddSlider("hitsoundvolume", {
+    Text = "Hit Volume",
+    Default = 0.5,
+    Min = 0,
+    Max = 5,
+    Rounding = 1,
+    Callback = function(v) hitsoundvolume = v end,
+})
+
+local ViewModelsBox = SubTabModels:AddLeftGroupbox("ViewModels")
+
+
+local isSkinchangerLoaded = false
+
+ViewModelsBox:AddToggle("CosmeticChanger", {
+    Text = "Cosmetic Changer",
+    Default = false,
+    Callback = function(v)
+        getgenv().enableueskinchanger = v
+        
+        if v then
+            if not isSkinchangerLoaded then
+                isSkinchangerLoaded = true
+                local success, err = pcall(function()
+                    loadstring(game:HttpGet("https://raw.githubusercontent.com/straw4208/skin-changer/main/skoj.lua"))()
+                end)
+                if not success then
+                    warn("[Cosmetic Changer] Failed to load script: " .. tostring(err))
+                end
+            else
+                if getgenv().RefreshSkinchangerVisibility then
+                    getgenv().RefreshSkinchangerVisibility()
+                end
+            end
+        else
+            if getgenv().RefreshSkinchangerVisibility then
+                getgenv().RefreshSkinchangerVisibility()
+            end
+        end
+    end
+})
+
+
+ViewModelsBox:AddToggle("ViewportEnabled", {
+    Text = "Enable Viewport Offset",
+    Default = false,
+    Callback = function(v)
+        viewportEnabled = v
+        if v then viewportloop() else stopViewportLoop() end
+    end,
+})
+
+ViewModelsBox:AddSlider("ViewportOffsetX", {
+    Text = "Offset X",
+    Default = 0,
+    Min = -10,
+    Max = 10,
+    Rounding = 2,
+    Compact = true,
+    Callback = function(v) offsetX = v end,
+})
+
+ViewModelsBox:AddSlider("ViewportOffsetY", {
+    Text = "Offset Y",
+    Default = 0,
+    Min = -10,
+    Max = 10,
+    Rounding = 2,
+    Compact = true,
+    Callback = function(v) offsetY = v end,
+})
+
+ViewModelsBox:AddSlider("ViewportOffsetZ", {
+    Text = "Offset Z",
+    Default = 0,
+    Min = -10,
+    Max = 10,
+    Rounding = 2,
+    Compact = true,
+    Callback = function(v) offsetZ = v end,
+})
+
+ViewModelsBox:AddDropdown("vmDisabled", {
+    Text = "Disable Animations",
+    Values = { "tilt", "bobbing", "muzzle flash", "jump animation", "slide animation", "equip animation", "shoot animation", "aiming animation", "sprint animation", "reload animation" },
+    Default = {},
+    Multi = true,
+    AllowNull = true,
+    Callback = function(v) vmDisabled = v end,
+})
+
+local WaifuBox = SubTabModels:AddLeftGroupbox("Waifu Settings")
+
+WaifuBox:AddToggle("waifuenable", {
+    Text = "Show Mascot",
+    Default = false,
+    Callback = function(v) 
+        waifuenabled = v 
+    end,
+})
+
+local MascotDependency = WaifuBox:AddDependencyBox()
+
+MascotDependency:AddToggle("waifutalking", {
+    Text = "Mascot Talking",
+    Default = true,
+    Callback = function(v) 
+        waifutalkingon = v 
+    end,
+})
+
+MascotDependency:AddSlider("Mascotxpos", {
+    Text = "Mascot pos X",
+    Default = 300,
+    Min = -1000,
+    Max = 1000,
+    Rounding = 0,
+    Callback = function(v) 
+        WaifuXpos = v 
+    end,
+})
+
+MascotDependency:AddSlider("Mascotypos", {
+    Text = "Mascot pos Y",
+    Default = 0,
+    Min = -1000,
+    Max = 1000,
+    Rounding = 0,
+    Callback = function(v) 
+        WaifuYpos = v 
+    end,
+})
+
+MascotDependency:SetupDependencies({
+    { Toggles.waifuenable, true } 
+})
+
+local SpectateBox = SubTabModels:AddRightGroupbox("Spectate")
+
+KeyedToggle(SpectateBox, "spectateEnabled", "Spectate", function(v) spectateEnabled = v end, "Spectate Keybind")
+
+SpectateBox:AddDropdown("spectateMode", {
+    Text = "Mode",
+    Values = { "Follow Behind", "Orbit", "First Person", "Freecam" },
+    Default = "Follow Behind",
+    Callback = function(v) spectateMode = v end,
+})
+
+SpectateBox:AddDropdown("spectateTarget", {
+    Text = "Target",
+    Values = { "Closest" },
+    Default = "Closest",
+    Callback = function(v) spectateTargetMode = v end,
+})
+
+local SpectateDistanceSlider = SpectateBox:AddSlider("spectateDistance", {
+    Text = "Distance",
+    Default = 10,
+    Min = 3,
+    Max = 30,
+    Rounding = 1,
+    Suffix = "s",
+    Callback = function(v)
+        spectateDistance = tonumber(v) or 10
+    end,
+})
+spectateDistance = spectateDistance or 10
+
+SpectateBox:AddSlider("spectateHeight", {
+    Text = "Height",
+    Default = 3,
+    Min = -10,
+    Max = 20,
+    Rounding = 1,
+    Suffix = "s",
+    Callback = function(v) spectateHeight = v end,
+})
+
+SpectateBox:AddToggle("spectateAutoOrbit", {
+    Text = "Auto Rotate",
+    Default = false,
+    Callback = function(v) spectateAutoOrbit = v end,
+})
+
+SpectateBox:AddSlider("spectateRotateSpeed", {
+    Text = "Rotate Speed",
+    Default = 1,
+    Min = 0.1,
+    Max = 5,
+    Rounding = 2,
+    Callback = function(v) spectateRotateSpeed = v end,
+})
+
+local TracersBox = SubTabModels:AddRightGroupbox("Bullet Tracers")
+
+KeyedToggle(TracersBox, "tracerson", "Custom Tracers", function(v) tracerson = v end, "Tracers Keybind")
+
+local TracerColorToggle = TracersBox:AddToggle("tracercolor", {
+    Text = "Tracer Color",
+    Default = false,
+    Callback = function(v) end,
+})
+TracerColorToggle:AddColorPicker("tracercolorpicker", {
+    Default = Color3.fromRGB(24, 24, 24),
+    Title = "Tracer Color",
+    Callback = function(v) tracercolor = v end,
+})
+
+TracersBox:AddSlider("tracerwidth", {
+    Text = "Tracer Width",
+    Default = 0.35,
+    Min = 0.05,
+    Max = 2,
+    Rounding = 2,
+    Callback = function(v) tracerwidth = v end,
+})
+
+local HitEffectsBox = SubTabModels:AddRightGroupbox("Hit Effects")
+
+KeyedToggle(HitEffectsBox, "hiteffectson", "Enabled", function(v) hiteffectson = v end, "Hit Effects Keybind")
+
+local HitEffectsColorToggle = HitEffectsBox:AddToggle("hiteffectscolor", {
+    Text = "Effect Color",
+    Default = false,
+    Callback = function(v) end,
+})
+HitEffectsColorToggle:AddColorPicker("hiteffectscolorpicker", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Title = "Effect Color",
+    Callback = function(v) hiteffectscolor = v end,
+})
+
+local HitEffectStyles = {
+    "burst", "shockwave", "lightning", "explosive", "neon", "void",
+    "hearts", "stars", "shards", "sparks", "confetti", "chain", "swirl"
+}
+
+HitEffectsBox:AddDropdown("hiteffectstyle", {
+    Text = "Style",
+    Values = HitEffectStyles,
+    Default = "burst",
+    Callback = function(v) hiteffectstyle = v end,
+})
+
+HitEffectsBox:AddToggle("hiteffectsweld", {
+    Text = "Weld To Player",
+    Default = false,
+    Callback = function(v) hiteffectsweld = v end,
+})
+
+HitEffectsBox:AddDivider()
+
+HitEffectsBox:AddToggle("hitflashon", {
+    Text = "Screen Flash",
+    Default = false,
+    Callback = function(v) hitflashon = v end,
+})
+
+local Lighting = game:GetService("Lighting")
+
+local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+local ccEnabled = cc ~= nil
+local function getCC()
+    if not cc or not cc.Parent then
+        cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+        if not cc then
+            cc = Instance.new("ColorCorrectionEffect")
+            cc.Parent = Lighting
+        end
+    end
+    return cc
+end
+
+local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+local atmoEnabled = false
+local function getAtmo()
+    if not atmo or not atmo.Parent then
+        atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+        if not atmo then
+            atmo = Instance.new("Atmosphere")
+            atmo.Parent = Lighting
+        end
+    end
+    return atmo
+end
+
+local WorldLeft  = Tabs.World:AddLeftGroupbox("Color Correction")
+local WorldRight = Tabs.World:AddRightGroupbox("Atmosphere")
+local WorldRight2 = Tabs.World:AddRightGroupbox("Lighting")
+--local PostFXGroup = Tabs.World:AddLeftGroupbox("FX")
+
+--PostFXGroup:AddToggle("enable_postfx", {
+--    Text = "Enable Fx",
+--    Default = false,
+--    Callback = function(v)
+--        if getgenv().PostFX then getgenv().PostFX.Enabled = v end
+--    end,
+--})
+
+--local TintToggle = PostFXGroup:AddToggle("tint_toggle", {
+--    Text = "Tint",
+--    Default = false,
+--    Callback = function(v)
+--        if getgenv().PostFX then getgenv().PostFX.UseTint = v end
+--    end,
+--})
+--TintToggle:AddColorPicker("tint_picker", {
+--    Default = Color3.fromRGB(255, 255, 255),
+--    Title = "Lens Tint Palette",
+--    Callback = function(v)
+--        if getgenv().PostFX then getgenv().PostFX.Tint = v end
+--    end,
+--})
+
+--PostFXGroup:AddSlider("saturation_slider", {
+--    Text = "Color Saturation",
+--    Default = 0,
+--    Min = -100,
+--    Max = 100,
+--    Rounding = 0,
+--    Callback = function(v)
+--        if getgenv().PostFX then getgenv().PostFX.Saturation = v / 100 end
+--    end,
+--})
+
+--PostFXGroup:AddSlider("contrast_slider", {
+--    Text = "Screen Contrast",
+--    Default = 0,
+--    Min = -100,
+--    Max = 100,
+--    Rounding = 0,
+--    Callback = function(v)
+--        if getgenv().PostFX then getgenv().PostFX.Contrast = v / 100 end
+--    end,
+--})
+
+--PostFXGroup:AddSlider("brightness_slider", {
+--    Text = "Brightness",
+--    Default = 0,
+--    Min = -100,
+--    Max = 100,
+--    Rounding = 0,
+--    Callback = function(v)
+--        if getgenv().PostFX then getgenv().PostFX.Brightness = v / 100 end
+--    end,
+--})
+
+
+WorldLeft:AddToggle("CC_ENABLED", {
+    Text = "Enabled",
+    Default = false,
+    Callback = function(Value)
+        ccEnabled = Value
+        local c = getCC()
+        c.Enabled = Value
+    end
+})
+
+WorldLeft:AddSlider("CC_SATURATION", {
+    Text = "Saturation",
+    Default = 10, Min = -100, Max = 100, Rounding = 0,
+    Callback = function(Value)
+        getCC().Saturation = Value / 10
+    end
+})
+
+WorldLeft:AddSlider("CC_CONTRAST", {
+    Text = "Contrast",
+    Default = -5, Min = -100, Max = 100, Rounding = 0,
+    Callback = function(Value)
+        getCC().Contrast = Value / 10
+    end
+})
+
+WorldLeft:AddSlider("CC_BRIGHTNESS", {
+    Text = "Brightness",
+    Default = -1, Min = -100, Max = 100, Rounding = 0,
+    Callback = function(Value)
+        getCC().Brightness = Value / 100
+    end
+})
+
+WorldRight:AddToggle("ATMO_ENABLED", {
+    Text = "Enabled",
+    Default = false,
+    Callback = function(Value)
+        atmoEnabled = Value
+        local a = getAtmo()
+        if not Value then
+            a.Density = 0
+            a.Haze = 0
+            a.Glare = 0
+            a.Offset = 0
+        end
+    end
+})
+
+WorldRight:AddLabel("Color"):AddColorPicker("ATMO_COLOR", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Callback = function(Value)
+        getAtmo().Color = Value
+    end
+})
+
+WorldRight:AddLabel("Decay"):AddColorPicker("ATMO_DECAY", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Callback = function(Value)
+        getAtmo().Decay = Value
+    end
+})
+
+WorldRight:AddSlider("ATMO_GLARE", {
+    Text = "Glare",
+    Default = 25, Min = 0, Max = 100, Rounding = 0,
+    Callback = function(Value)
+        getAtmo().Glare = Value / 10
+    end
+})
+
+WorldRight:AddSlider("ATMO_HAZE", {
+    Text = "Haze",
+    Default = 10, Min = 0, Max = 100, Rounding = 0,
+    Callback = function(Value)
+        getAtmo().Haze = Value
+    end
+})
+
+WorldRight:AddSlider("ATMO_OFFSET", {
+    Text = "Offset",
+    Default = 37, Min = 0, Max = 100, Rounding = 0,
+    Callback = function(Value)
+        getAtmo().Offset = Value / 100
+    end,
+})
+
+WorldRight:AddSlider("ATMO_DENSITY", {
+    Text = "Density",
+    Default = 49, Min = 0, Max = 100, Rounding = 0,
+    Callback = function(Value)
+        getAtmo().Density = Value / 100
+    end,
+})
+
+WorldRight2:AddToggle("L_AMBIENT", {
+    Text = "Ambient",
+    Default = false,
+    Callback = function(Value)
+        if not Value then Lighting.Ambient = Color3.fromRGB(70, 70, 70) end
+    end
+})
+
+WorldRight2:AddLabel("Ambient Color"):AddColorPicker("L_AMBIENT_COLOR", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Callback = function(Value)
+        Lighting.Ambient = Value
+    end
+})
+
+WorldRight2:AddToggle("L_COLORSHIFT_BOT", {
+    Text = "ColorShift_Bottom",
+    Default = false,
+    Callback = function(Value)
+        if not Value then Lighting.ColorShift_Bottom = Color3.fromRGB(0, 0, 0) end
+    end
+})
+
+WorldRight2:AddLabel("ColorShift_Bottom"):AddColorPicker("L_CSB_COLOR", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Callback = function(Value)
+        Lighting.ColorShift_Bottom = Value
+    end
+})
+
+WorldRight2:AddToggle("L_COLORSHIFT_TOP", {
+    Text = "ColorShift_Top",
+    Default = false,
+    Callback = function(Value)
+        if not Value then Lighting.ColorShift_Top = Color3.fromRGB(0, 0, 0) end
+    end
+})
+
+WorldRight2:AddLabel("ColorShift_Top"):AddColorPicker("L_CST_COLOR", {
+    Default = Color3.fromRGB(255, 255, 255),
+    Callback = function(Value)
+        Lighting.ColorShift_Top = Value
+    end
+})
+
+WorldRight2:AddToggle("L_FOGCOLOR", {
+    Text = "FogColor",
+    Default = false,
+    Callback = function(Value)
+        if not Value then Lighting.FogColor = Color3.fromRGB(192, 192, 192) end
+    end
+})
+
+WorldRight2:AddLabel("Fog Color"):AddColorPicker("L_FOG_COLOR", {
+    Default = Color3.fromRGB(200, 200, 200),
+    Callback = function(Value)
+        Lighting.FogColor = Value
+    end
+})
+
+WorldRight2:AddToggle("L_FOGEND", {
+    Text = "FogEnd",
+    Default = false,
+    Callback = function(Value)
+        if not Value then Lighting.FogEnd = 100000 end
+    end
+})
+
+WorldRight2:AddSlider("L_FOGEND_VAL", {
+    Text = "FogEnd",
+    Default = 2510, Min = 0, Max = 10000, Rounding = 0,
+    Suffix = "studs",
+    Callback = function(Value)
+        Lighting.FogEnd = Value
+    end
+})
+
+WorldRight2:AddToggle("L_FOGSTART", {
+    Text = "FogStart",
+    Default = false,
+    Callback = function(Value)
+        if not Value then Lighting.FogStart = 0 end
+    end
+})
+
+WorldRight2:AddSlider("L_FOGSTART_VAL", {
+    Text = "FogStart",
+    Default = 0, Min = 0, Max = 5000, Rounding = 0,
+    Suffix = "studs",
+    Callback = function(Value)
+        Lighting.FogStart = Value
+    end
+})
+
+WorldRight2:AddToggle("L_EXPOSURE", {
+    Text = "ExposureCompensation",
+    Default = false,
+    Callback = function(Value)
+        if not Value then Lighting.ExposureCompensation = 0 end
+    end
+})
+
+WorldRight2:AddSlider("L_EXPOSURE_VAL", {
+    Text = "ExposureCompensation",
+    Default = -11, Min = -100, Max = 100, Rounding = 0,
+    Callback = function(Value)
+        Lighting.ExposureCompensation = Value / 10
+    end
+})
+
+WorldRight2:AddToggle("L_BRIGHTNESS", {
+    Text = "Brightness",
+    Default = false,
+    Callback = function(Value)
+        if not Value then Lighting.Brightness = 2 end
+    end
+})
+
+WorldRight2:AddSlider("L_BRIGHTNESS_VAL", {
+    Text = "Brightness",
+    Default = 17, Min = 0, Max = 50, Rounding = 0,
+    Callback = function(Value)
+        Lighting.Brightness = Value / 10
+    end
+})
+
+WorldRight2:AddToggle("L_CLOCKTIME", {
+    Text = "ClockTime",
+    Default = false,
+    Callback = function(Value)
+        if not Value then Lighting.ClockTime = 14 end
+    end
+})
+
+WorldRight2:AddSlider("L_CLOCKTIME_VAL", {
+    Text = "ClockTime",
+    Default = 114, Min = 0, Max = 240, Rounding = 0,
+    Suffix = "h",
+    Callback = function(Value)
+        Lighting.ClockTime = Value / 10
+    end
+})
+
+WorldRight2:AddToggle("L_GLOBALSHADOWS", {
+    Text = "GlobalShadows",
+    Default = false,
+    Callback = function(Value)
+        Lighting.GlobalShadows = Value
+    end
+})
+
+WorldRight2:AddDropdown("L_TECHNOLOGY", {
+    Text = "Technology",
+    Values = {"Compatibility", "Voxel", "ShadowMap", "Future"},
+    Default = "ShadowMap",
+    Callback = function(Value)
+        Lighting.Technology = Enum.Technology[Value]
+    end
+})
+
+local CameraGroup = Tabs.World:AddLeftGroupbox("Camera")
+
+KeyedToggle(CameraGroup, "fovchangeron", "FOV Changer", function(v) fovchangeron = v end, "FOV Changer Keybind")
+
+CameraGroup:AddSlider("fovvalue", {
+    Text = "FOV",
+    Default = 90,
+    Min = 1,
+    Max = 120,
+    Rounding = 0,
+    Callback = function(v) fovvalue = v end,
+})
+
+CameraGroup:AddToggle("bluron", {
+    Text = "Blur",
+    Default = false,
+    Callback = function(v) bluron = v end,
+})
+
+CameraGroup:AddSlider("blurvalue", {
+    Text = "Blur Size",
+    Default = 6,
+    Min = 0,
+    Max = 56,
+    Rounding = 0,
+    Callback = function(v) blurvalue = v end,
+})
+
+CameraGroup:AddToggle("antiflashon", {
+    Text = "Anti Flashbang",
+    Default = false,
+    Callback = function(v) antiflashon = v end,
+})
+
+CameraGroup:AddToggle("antismokeon", {
+    Text = "Anti Smoke",
+    Default = false,
+    Callback = function(v) antismokeon = v end,
+})
+
+local SkyboxGroup = Tabs.World:AddRightGroupbox("Skybox")
+
+SkyboxGroup:AddToggle("skyboxon", {
+    Text = "Enable Skybox",
+    Default = false,
+    Callback = function(v) getgenv().skyboxon = v end,
+})
+
+SkyboxGroup:AddDropdown("skyboxname", {
+    Values = { "Afternoon", "Space", "Cloudy", "Storm", "Dawn", "Dusk", "Milky Way", "Night", "Ocean", "Redshift", "Sword Fights on the Heights" },
+    Default = "Afternoon",
+    Text = "Skybox",
+    Callback = function(v) getgenv().skyboxname = v end,
+})
+
+
+local AnimationsGroup = Tabs.Character:AddLeftGroupbox("Animations")
+
+AnimationsGroup:AddToggle("animationchanger", {
+    Text = "Animation Player",
+    Default = false,
+    Callback = function(v) animationchangeron = v end,
+})
+
+AnimationsGroup:AddDropdown("animationchangeremote", {
+    Values = { "Spinning", "Orbit", "Orbit V2", "Helicopter", "Tank", "Gun", "Bodybuilder", "Dolphin Dance", "Dance Break", "Floss", "Frosty Flair", "Full Wiggle", "Ghost Floating", "Hip Bounce", "Hype Dance", "Kicking Feet", "Line Dance", "Lay Floating", "Let's Drive", "Long Legs", "Rock Out", "Samba", "Still Standing", "Spiral", "Twirl", "Take Me Under", "Take the L", "Zesty" },
+    Default = "Spinning",
+    Text = "Animation",
+    Callback = function(v) animationchangermode = v end,
+})
+
+AnimationsGroup:AddSlider("animationSpeed", {
+    Text = "Speed",
+    Default = 1,
+    Min = 0.1,
+    Max = 5,
+    Rounding = 2,
+    Suffix = "x",
+    Callback = function(v) animationchangerSpeed = v end,
+})
+
+AnimationsGroup:AddSlider("animationStart", {
+    Text = "Start",
+    Default = 0,
+    Min = 0,
+    Max = 99,
+    Rounding = 0,
+    Suffix = "%",
+    Compact = true,
+    Callback = function(v) animationchangerStart = v end,
+})
+
+AnimationsGroup:AddSlider("animationEnd", {
+    Text = "End",
+    Default = 100,
+    Min = 1,
+    Max = 100,
+    Rounding = 0,
+    Suffix = "%",
+    Compact = true,
+    Callback = function(v) animationchangerEnd = v end,
+})
+
+local AntiAimGroup = Tabs.Character:AddLeftGroupbox("Anti Aim")
+
+KeyedToggle(AntiAimGroup, "Underground", "Underground", function(v) undergroundon = v end, "Underground Keybind")
+
+KeyedToggle(AntiAimGroup, "Antiaim", "Anti Aim", function(v)
+    antiAimEnabled = v
+    if v then
+        if antiAimYaw ~= "Off" or antiAimPitch ~= "Off" then
+            startStrawAntiAimEngine()
+        end
+    else
+        stopStrawAntiAimEngine()
+    end
+end, "Anti Aim Keybind")
+
+local function restartAA()
+    if not antiAimEnabled then return end
+    if antiAimYaw == "Off" and antiAimPitch == "Off" then
+        stopStrawAntiAimEngine()
+    else
+        startStrawAntiAimEngine()
+    end
+end
+
+local AntiAimModes = AntiAimGroup:AddDependencyBox()
+
+AntiAimModes:AddDropdown("antiAimYaw", {
+    Values = { "Off", "Backwards", "Left", "Right", "Static", "Custom", "Spin", "Sway", "Jitter", "Random", "Inverter", "AntiKnife", "Glitch" },
+    Default = "Off",
+    Text = "Anti Aim Yaw",
+    Callback = function(v)
+        antiAimYaw = v
+        restartAA()
+    end,
+})
+
+AntiAimModes:AddDropdown("antiAimPitch", {
+    Values = { "Off", "Up", "Down", "Jitter", "Flip", "Zero", "Random", "Smooth" },
+    Default = "Off",
+    Text = "Anti Aim Pitch",
+    Callback = function(v)
+        antiAimPitch = v
+        restartAA()
+    end,
+})
+
+AntiAimModes:SetupDependencies({ { Toggles.Antiaim, true } })
+
+local function AADepBox(depValue, key, text, def, min, max, round, suffix, tooltip)
+    local box = AntiAimGroup:AddDependencyBox()
+    box:AddSlider(key, {
+        Text = text,
+        Default = def,
+        Min = min,
+        Max = max,
+        Rounding = round,
+        Suffix = suffix,
+        Tooltip = tooltip,
+        Callback = function(v) _G[key] = v end,
+    })
+    box:SetupDependencies({
+        { Toggles.Antiaim, true },
+        { Options.antiAimYaw, depValue },
+    })
+end
+
+AADepBox("Jitter", "antiAimYawJitter", "Jitter Range", 45, 10, 90, 0, "\xc2\xb0", "Yaw spread used by Jitter mode")
+AADepBox("AntiKnife", "antiAimYawJitterAntiKnife", "Jitter Range", 45, 10, 90, 0, "\xc2\xb0", "Yaw spread used by AntiKnife mode")
+AADepBox("Spin", "antiAimYawSpinSpeed", "Spin Speed", 720, 60, 2000, 0, "\xc2\xb0/s")
+AADepBox("Static", "antiAimYawStatic", "Static Yaw", 90, -180, 180, 0, "\xc2\xb0", "Fixed angle used by Static mode")
+AADepBox("Custom", "antiAimCustomYaw", "Custom Yaw", 0, -180, 180, 0, "\xc2\xb0", "Fixed angle used by Custom mode")
+
+local MovementBox = Tabs.Character:AddRightGroupbox("Movement")
+
+KeyedToggle(MovementBox, "Fly", "Fly", function(v) flyEnabled = v end, "Fly Keybind")
+
+local FlySpeedBox = MovementBox:AddDependencyBox()
+FlySpeedBox:AddSlider("FlySpeed", {
+    Text = "Fly Speed",
+    Default = 50,
+    Min = 10,
+    Max = 500,
+    Rounding = 0,
+    Suffix = "s",
+    Callback = function(v) flySpeed = v end,
+})
+FlySpeedBox:SetupDependencies({ { Toggles.Fly, true } })
+
+KeyedToggle(MovementBox, "Noclip", "Noclip", function(v) noclipEnabled = v end, "Noclip Keybind")
+
+KeyedToggle(MovementBox, "thirdperson", "Third Person", function(v)
+    thirdpersonenable = v
+    if CameraController then
+        pcall(CameraController.SetThirdPersonOverride, CameraController, v)
+    end
+end, "Third Person Keybind")
+
+MovementBox:AddToggle("velocityEnabled", {
+    Text = "Velocity",
+    Default = false,
+    Callback = function(v) velocityEnabled = v end,
+})
+
+local VelocityBox = MovementBox:AddDependencyBox()
+VelocityBox:AddSlider("velocitySpeed", {
+    Text = "Velocity Speed",
+    Default = 50,
+    Min = 0,
+    Max = 250,
+    Rounding = 0,
+    Suffix = "s",
+    Callback = function(v) velocitySpeed = v end,
+})
+VelocityBox:SetupDependencies({ { Toggles.velocityEnabled, true } })
+
+MovementBox:AddToggle("slideBoostEnabled", {
+    Text = "Slide Boost",
+    Default = false,
+    Callback = function(v) slideBoostEnabled = v end,
+})
+
+local SlideBoostBox = MovementBox:AddDependencyBox()
+SlideBoostBox:AddSlider("slideBoostValue", {
+    Text = "Slide Boost Multiplier",
+    Default = 1,
+    Min = 1,
+    Max = 5,
+    Rounding = 1,
+    Suffix = "x",
+    Callback = function(v) slideBoostValue = v end,
+})
+SlideBoostBox:SetupDependencies({ { Toggles.slideBoostEnabled, true } })
+
+MovementBox:AddToggle("doubleJumpHeightEnabled", {
+    Text = "Double Jump Height",
+    Default = false,
+    Callback = function(v) doubleJumpHeightEnabled = v end,
+})
+
+local DoubleJumpBox = MovementBox:AddDependencyBox()
+DoubleJumpBox:AddSlider("doubleJumpHeightValue", {
+    Text = "Double Jump Height Multiplier",
+    Default = 1,
+    Min = 1,
+    Max = 10,
+    Rounding = 1,
+    Suffix = "x",
+    Callback = function(v) doubleJumpHeightValue = v end,
+})
+DoubleJumpBox:SetupDependencies({ { Toggles.doubleJumpHeightEnabled, true } })
+
+
+MovementBox:AddToggle("infiniteDoubleJump", {
+    Text = "Infinite Double Jump",
+    Default = false,
+    Callback = function(v) infiniteDoubleJump = v end,
+})
+
+local Toggles = Library.Toggles
+local SpooferBox = Tabs.Spoofer:AddLeftGroupbox("Spoofer")
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+local DuelLibrary = require(ReplicatedStorage.Modules.DuelLibrary)
+local Utility = require(ReplicatedStorage.Modules.Utility)
+local RankIcon = require(LocalPlayer.PlayerScripts.Modules:WaitForChild("RankIcon"))
+local WeaponSlot = require(LocalPlayer.PlayerScripts.Modules:WaitForChild("WeaponSlot"))
+local ViewProfile = require(LocalPlayer.PlayerScripts.Modules.Pages:WaitForChild("ViewProfile"))
+local CONSTANTS = require(ReplicatedStorage.Modules.CONSTANTS)
+
+
+
+getgenv().enableavatarspoofer = false
+getgenv().spooferid = ""
+
+SpooferBox:AddToggle("avatarspoofer", {
+    Text = "Avatar spoofer",
+    Default = false,
+    Callback = function(v)
+        enableavatarspoofer = v
+        if v then
+            local uid = tonumber(spooferid)
+            if uid and uid > 0 then
+                local ok = AvatarSpoofer.Apply(uid)
+                if ok then
+                    AvatarSpoofer.RefreshThumbs()
+                end
+            end
+        else
+            AvatarSpoofer.Revert()
+            AvatarSpoofer.RefreshThumbs()
+        end
+    end
+})
+
+local AvatarDep = SpooferBox:AddDependencyBox()
+AvatarDep:AddInput("spooferid", {
+    Default = "",
+    Numeric = true,
+    Finished = false,
+    ClearTextOnFocus = true,
+    Text = "Spoofer id",
+    Callback = function(v)
+        spooferid = v
+        if not enableavatarspoofer then return end
+        _spooferToken = (_spooferToken or 0) + 1
+        local token = _spooferToken
+        task.delay(0.7, function()
+            if token ~= _spooferToken then return end
+            local uid = tonumber(spooferid)
+            if not uid or uid <= 0 then return end
+            local ok = AvatarSpoofer.Apply(uid)
+            if ok then
+                AvatarSpoofer.RefreshThumbs()
+            end
+        end)
+    end,
+})
+AvatarDep:SetupDependencies({
+    { Toggles.avatarspoofer, true }
+})
+
+
+
+local DEVICES = { "MouseKeyboard", "Touch", "Gamepad", "VR" }
+
+SpooferBox:AddToggle("DeviceSpoofer", {
+    Text = "Device Spoofer",
+    Default = false,
+    Callback = function(v) Devicespooferon = v end,
+})
+
+local DeviceDep = SpooferBox:AddDependencyBox()
+DeviceDep:AddDropdown("Devices", {
+    Values = DEVICES,
+    Default = "MouseKeyboard",
+    Text = "Devices",
+    Callback = function(v)
+        spoofeddevice = v
+        if Devicespooferon ~= true then return end
+        local remote = ReplicatedStorage:FindFirstChild("Remotes")
+        remote = remote and remote:FindFirstChild("Replication")
+        remote = remote and remote:FindFirstChild("Fighter")
+        remote = remote and remote:FindFirstChild("SetControls")
+        if not remote then return end
+        if spoofeddevice ~= "Random" then
+            pcall(function() remote:FireServer(spoofeddevice) end)
+        else
+            for _, dev in ipairs(DEVICES) do
+                pcall(function() remote:FireServer(dev) end)
+                task.wait()
+            end
+        end
+    end,
+})
+DeviceDep:SetupDependencies({
+    { Toggles.DeviceSpoofer, true }
+})
+
+
+
+local realName = LocalPlayer.Name
+local realDisplay = LocalPlayer.DisplayName
+
+local origLevel = LocalPlayer:GetAttribute("Level") or (LocalPlayer:FindFirstChild("CustomLeaderstats") and LocalPlayer.CustomLeaderstats.Level.Value) or 1
+local origELO = LocalPlayer:GetAttribute("CurrentELO") or (LocalPlayer:FindFirstChild("CustomLeaderstats") and LocalPlayer.CustomLeaderstats["Current ELO"].Value) or 0
+local origStreak = LocalPlayer:GetAttribute("StatisticDuelsWinStreak") or (LocalPlayer:FindFirstChild("CustomLeaderstats") and LocalPlayer.CustomLeaderstats["Win Streak"].Value) or 0
+
+local nameSpoofEnabled = false
+local spoofedName = "straw"
+
+local levelSpoofEnabled = false
+local spoofedLevel = 999999
+
+local eloSpoofEnabled = false
+local spoofedELO = 99999999999999
+
+local streakSpoofEnabled = false
+local spoofedStreak = 999999
+
+local hookedLabels = {}
+
+local function replaceText(v)
+    if not nameSpoofEnabled or spoofedName == "" then return end
+    if v:IsA("TextLabel") or v:IsA("TextButton") or v:IsA("TextBox") then
+        local currentText = v.Text
+        if string.find(currentText, realName, 1, true) or string.find(currentText, realDisplay, 1, true) then
+            local newText = string.gsub(currentText, realName, spoofedName)
+            newText = string.gsub(newText, realDisplay, spoofedName)
+            v.Text = newText
+        end
+    end
+end
+
+local function scanAllText()
+    if not nameSpoofEnabled then return end
+    for _, v in ipairs(game:GetDescendants()) do
+        pcall(replaceText, v)
+        if (v:IsA("TextLabel") or v:IsA("TextButton") or v:IsA("TextBox")) and not hookedLabels[v] then
+            hookedLabels[v] = true
+            v:GetPropertyChangedSignal("Text"):Connect(function()
+                pcall(replaceText, v)
+            end)
+        end
+    end
+end
+
+game.DescendantAdded:Connect(function(v)
+    if v:IsA("TextLabel") or v:IsA("TextButton") or v:IsA("TextBox") then
+        pcall(replaceText, v)
+        if not hookedLabels[v] then
+            hookedLabels[v] = true
+            v:GetPropertyChangedSignal("Text"):Connect(function()
+                pcall(replaceText, v)
+            end)
+        end
+    end
+end)
+
+local function applyLevel()
+    local val = levelSpoofEnabled and spoofedLevel or origLevel
+    pcall(function() LocalPlayer:SetAttribute("Level", val) end)
+    pcall(function() LocalPlayer.CustomLeaderstats.Level.Value = val end)
+end
+
+local function applyELO()
+    local val = eloSpoofEnabled and spoofedELO or origELO
+    pcall(function() LocalPlayer:SetAttribute("CurrentELO", val) end)
+    pcall(function() LocalPlayer.CustomLeaderstats["Current ELO"].Value = val end)
+end
+
+local function applyStreak()
+    local val = streakSpoofEnabled and spoofedStreak or origStreak
+    pcall(function() LocalPlayer:SetAttribute("StatisticDuelsWinStreak", val) end)
+    pcall(function() LocalPlayer.CustomLeaderstats["Win Streak"].Value = val end)
+end
+
+
+
+SpooferBox:AddToggle("SpoofNameToggle", {
+    Text = "Spoof Username",
+    Default = false,
+    Callback = function(v)
+        nameSpoofEnabled = v
+        if v then scanAllText() end
+    end
+})
+
+local NameDep = SpooferBox:AddDependencyBox()
+NameDep:AddInput("SpoofNameInput", {
+    Default = "straw",
+    Numeric = false,
+    Finished = true,
+    Text = "Custom Username",
+    Placeholder = "",
+    Callback = function(v)
+        spoofedName = v
+        if nameSpoofEnabled then scanAllText() end
+    end
+})
+NameDep:SetupDependencies({
+    { Toggles.SpoofNameToggle, true }
+})
+
+SpooferBox:AddToggle("SpoofLevelToggle", {
+    Text = "Spoof Level",
+    Default = false,
+    Callback = function(v)
+        levelSpoofEnabled = v
+        applyLevel()
+    end
+})
+
+local LevelDep = SpooferBox:AddDependencyBox()
+LevelDep:AddInput("SpoofLevelInput", {
+    Default = "999999",
+    Numeric = true,
+    Finished = true,
+    Text = "Custom Level",
+    Placeholder = "",
+    Callback = function(v)
+        spoofedLevel = tonumber(v)
+        if levelSpoofEnabled then applyLevel() end
+    end
+})
+LevelDep:SetupDependencies({
+    { Toggles.SpoofLevelToggle, true }
+})
+
+SpooferBox:AddToggle("SpoofELOToggle", {
+    Text = "Spoof ELO",
+    Default = false,
+    Callback = function(v)
+        eloSpoofEnabled = v
+        applyELO()
+    end
+})
+
+local ELODep = SpooferBox:AddDependencyBox()
+ELODep:AddInput("SpoofELOInput", {
+    Default = "99999999999999",
+    Numeric = true,
+    Finished = true,
+    Text = "Custom ELO",
+    Placeholder = "",
+    Callback = function(v)
+        spoofedELO = tonumber(v) or 99999999999999
+        if eloSpoofEnabled then applyELO() end
+    end
+})
+ELODep:SetupDependencies({
+    { Toggles.SpoofELOToggle, true }
+})
+
+SpooferBox:AddToggle("SpoofStreakToggle", {
+    Text = "Spoof Win Streak",
+    Default = false,
+    Callback = function(v)
+        streakSpoofEnabled = v
+        applyStreak()
+    end
+})
+
+local StreakDep = SpooferBox:AddDependencyBox()
+StreakDep:AddInput("SpoofStreakInput", {
+    Default = "999999",
+    Numeric = true,
+    Finished = true,
+    Text = "Custom Win Streak",
+    Placeholder = "",
+    Callback = function(v)
+        spoofedStreak = tonumber(v)
+        if streakSpoofEnabled then applyStreak() end
+    end
+})
+StreakDep:SetupDependencies({
+    { Toggles.SpoofStreakToggle, true }
+})
+
+SpooferBox:AddToggle("IsInfluencerToggle", {
+    Text = "Influencer",
+    Default = false,
+    Callback = function(v)
+        pcall(function() LocalPlayer:SetAttribute("IsInfluencer", v) end)
+    end
+})
+
+SpooferBox:AddToggle("IsRobloxEmployeeToggle", {
+    Text = "Roblox Employee",
+    Default = false,
+    Callback = function(v)
+        pcall(function() LocalPlayer:SetAttribute("IsRobloxEmployee", v) end)
+    end
+})
+
+SpooferBox:AddDivider()
+
+
+local profileMapSpoofEnabled = false
+local spoofedRank = "#1"
+local spoofedProfileMap = "Docks"
+
+local profileMapList = {}
+for mapName, _ in pairs(DuelLibrary.Maps) do
+    table.insert(profileMapList, mapName)
+end
+table.sort(profileMapList)
+
+local spoofedCustomWeapons = {
+    primaryWeapons,
+    secondaryWeapons,
+    meleeWeapons,
+    utilityWeapons,
+}
+
+
+
+
+
+local profileMapSpoofEnabled = false
+local spoofedRank = "#1"
+local spoofedProfileMap = "Docks"
+
+local profileMapList = {}
+for mapName, _ in pairs(DuelLibrary.Maps) do
+    table.insert(profileMapList, mapName)
+end
+table.sort(profileMapList)
+
+local spoofedCustomWeapons = {
+    [1] = primaryWeapons[1], 
+    [2] = secondaryWeapons[6],
+    [3] = meleeWeapons[3],    
+    [4] = utilityWeapons[5],   
+}
+
+local function refreshProfileIfOpen()
+    if profileMapSpoofEnabled and ViewProfile._last_player_object == LocalPlayer then
+        ViewProfile:Fetch(LocalPlayer)
+    end
+end
+
+SpooferBox:AddToggle("SpoofProfileToggle", {
+    Text = "Spoof Profile (Stats & Map)",
+    Default = false,
+    Tooltip = "Overrides your own profile UI with fake stats, rank, and map.",
+    Callback = function(v)
+        profileMapSpoofEnabled = v
+        refreshProfileIfOpen()
+    end
+})
+
+local ProfileDep = SpooferBox:AddDependencyBox()
+
+ProfileDep:AddDropdown("SpoofProfileMap", {
+    Values = profileMapList,
+    Default = table.find(profileMapList, "Docks") or 1,
+    Multi = false,
+    Text = "Most Played Map",
+    Callback = function(v)
+        spoofedProfileMap = v
+        refreshProfileIfOpen()
+    end
+})
+
+
+
+ProfileDep:AddDropdown("SpoofPrimaryWeapon", {
+    Values = primaryWeapons,
+    Default = 1,
+    Multi = false,
+    Text = "Primary Weapon",
+    Callback = function(v)
+        spoofedCustomWeapons[1] = v
+        refreshProfileIfOpen()
+    end
+})
+
+ProfileDep:AddDropdown("SpoofSecondaryWeapon", {
+    Values = secondaryWeapons,
+    Default = 6,
+    Multi = false,
+    Text = "Secondary Weapon",
+    Callback = function(v)
+        spoofedCustomWeapons[2] = v
+        refreshProfileIfOpen()
+    end
+})
+
+ProfileDep:AddDropdown("SpoofMeleeWeapon", {
+    Values = meleeWeapons,
+    Default = 3, 
+    Multi = false,
+    Text = "Melee Weapon",
+    Callback = function(v)
+        spoofedCustomWeapons[3] = v
+        refreshProfileIfOpen()
+    end
+})
+
+ProfileDep:AddDropdown("SpoofUtilityWeapon", {
+    Values = utilityWeapons,
+    Default = 5, 
+    Multi = false,
+    Text = "Utility Weapon",
+    Callback = function(v)
+        spoofedCustomWeapons[4] = v
+        refreshProfileIfOpen()
+    end
+})
+
+ProfileDep:AddButton({
+    Text = "Apply Profile Spoof Now",
+    Func = function()
+        if ViewProfile._last_player_object == LocalPlayer then
+            ViewProfile:Fetch(LocalPlayer)
+        end
+    end
+})
+
+ProfileDep:SetupDependencies({
+    { Toggles.SpoofProfileToggle, true }
+})
+
+
+
+local oldFetch = ViewProfile.Fetch
+ViewProfile.Fetch = function(self, targetPlayer, ...)
+    oldFetch(self, targetPlayer, ...)
+    if not profileMapSpoofEnabled then return end
+    if targetPlayer ~= LocalPlayer then return end
+
+    local background = DuelLibrary.Maps[spoofedProfileMap] and DuelLibrary.Maps[spoofedProfileMap].Image
+    if background then
+        self.MostPlayedMap.Image = background
+    end
+
+    self.DisplayNameText.Text = spoofedName
+    self.UsernameText.Text = "@" .. spoofedName
+
+    self.LevelText.Text = Utility:PrettyNumber(spoofedLevel)
+    self.StreakImage.Visible = true
+    self.StreakText.Text = Utility:PrettyNumber(spoofedStreak)
+
+    self.CasualWinsText.Text = Utility:PrettyNumber(5000)
+    self.CasualWinsTitle.Text = "981273897612983798127397129872198379217397123782137231123"
+    self.CasualWinPercentText.Text = "100%"
+
+    self.RankedWinsText.Text = Utility:PrettyNumber(2500)
+    self.RankedWinsTitle.Text = "wins"
+    self.RankedWinPercentText.Text = "99.1%"
+
+    self.RankText.Text = spoofedRank
+
+    self._rank_icon = RankIcon.new(99999, LocalPlayer.UserId)
+    self._rank_icon:SetParent(self.RankContainer)
+
+    if CONSTANTS.CONTROLS_IMAGES["Mobile"] then
+        self.ControlsIcon.Image = CONSTANTS.CONTROLS_IMAGES["Mobile"]
+    end
+
+    for _, slot in pairs(self._weapon_slots) do
+        slot:Destroy()
+    end
+    self._weapon_slots = {}
+
+    for index = 1, 4 do
+        local weaponName = spoofedCustomWeapons[index]
+        if weaponName then
+            local ok, slot = pcall(WeaponSlot.new, weaponName, { Name = weaponName })
+            if ok and slot then
+                slot.Frame.LayoutOrder = index
+                slot.Frame.Parent = self.MostPlayedWeaponsFrame
+                table.insert(self._weapon_slots, slot)
+                slot:DisableButton()
+            end
+        end
+    end
+end
+
+local Toggles = Library.Toggles
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ItemLibrary = require(ReplicatedStorage.Modules.ItemLibrary)
+
+local RarityBox = Tabs.Spoofer:AddRightGroupbox("Item Rarity")
+
+
+
+local raritySpoofEnabled = false
+local selectedRarity = "Contraband"
+
+local RARITY_MODES = { "Standard", "Prime", "Contraband" }
+local ONLY_CLASSES = {
+    Primary = true,
+    Secondary = true,
+    Melee = true,
+    Utility = true,
+}
+
+getgenv()._rarityBackup = getgenv()._rarityBackup or {}
+for name, data in pairs(ItemLibrary.Items) do
+    if type(data) == "table" and type(rawget(data, "Status")) == "string" then
+        if getgenv()._rarityBackup[name] == nil then
+            getgenv()._rarityBackup[name] = rawget(data, "Status")
+        end
+    end
+end
+
+local function applyRaritySpoof()
+    for name, data in pairs(ItemLibrary.Items) do
+        if type(data) == "table" and type(rawget(data, "Status")) == "string" then
+            if raritySpoofEnabled and ONLY_CLASSES[rawget(data, "Class")] then
+                rawset(data, "Status", selectedRarity)
+            elseif getgenv()._rarityBackup[name] ~= nil then
+                rawset(data, "Status", getgenv()._rarityBackup[name])
+            end
+        end
+    end
+end
+
+RarityBox:AddToggle("SpoofItemRarity", {
+    Text = "Spoof Weapon Rarity",
+    Default = false,
+    Tooltip = "Changes all Primary, Secondary, Melee, and Utility weapon rarities.",
+    Callback = function(v)
+        raritySpoofEnabled = v
+        applyRaritySpoof()
+    end
+})
+
+local RarityDep = RarityBox:AddDependencyBox()
+
+RarityDep:AddDropdown("ItemRarityMode", {
+    Values = RARITY_MODES,
+    Default = 3, 
+    Multi = false,
+    Text = "Rarity Mode",
+    Callback = function(v)
+        selectedRarity = v
+        if raritySpoofEnabled then
+            applyRaritySpoof()
+        end
+    end
+})
+
+RarityDep:SetupDependencies({
+    { Toggles.SpoofItemRarity, true }
+})
+
+
+local MiscBox = Tabs.Misc:AddLeftGroupbox("Exploits")
+
+MiscBox:AddToggle("FastAttack", {
+    Text = "Fast Attack",
+    Default = false,
+    Callback = function(Value)
+        fastattackon = Value
+        if fastattackon and type(fastattack) == "function" then pcall(fastattack) end
+    end
+})
+MiscBox:AddToggle("NoSpread", {
+    Text = "No Spread",
+    Default = false,
+    Callback = function(v)
+        nospreadon = v
+        if nospreadon and type(nospread) == "function" then pcall(nospread) end
+        if not nospreadon and type(undonospread) == "function" then pcall(undonospread) end
+
+    end,
+})
+
+MiscBox:AddToggle("AlwaysRareInspect", {
+    Text = "Always Rare Inspect",
+    Default = false,
+    Callback = function(v)
+        Alwaysrareinspecton = v
+        if v and type(Alwaysrareinspect) == "function" then pcall(Alwaysrareinspect) end
+    end,
+})
+
+--MiscBox:AddToggle("InstantADS", {
+  --  Text = "Instant ADS",
+   -- Default = false,
+    --Callback = function(v)
+      --  InstantADSon = v
+        --if v and type(instantads) == "function" then pcall(instantads) end
+   -- end,
+--})
+
+MiscBox:AddToggle("ModDetectorToggle", {
+    Text = "Mod Detector",
+    Default = getgenv().modDetectorEnabled == true,
+    Callback = function(v)
+        getgenv().modDetectorEnabled = v
+        if getgenv().updateModDetectorState then
+            getgenv().updateModDetectorState(v)
+            return
+        end
+        if v then
+            if getgenv().runModDetectorEngine then getgenv().runModDetectorEngine() end
+        else
+            if getgenv().StrawV3ModConnection then
+                getgenv().StrawV3ModConnection:Disconnect()
+                getgenv().StrawV3ModConnection = nil
+            end
+            getgenv().modDetectorChecking = false
+        end
+    end,
+})
+
+
+
+local autobeggerwrap = false
+local loopThread = nil
+
+MiscBox:AddToggle("autobegger", {
+    Text = "auto begger wrap",
+    Tooltip = "May take 30-40 seconds",
+    Default = false,
+    Callback = function(v)
+        autobeggerwrap = v
+        
+        if loopThread then
+            task.cancel(loopThread)
+            loopThread = nil
+        end
+        if autobeggerwrap then
+            loopThread = task.spawn(function()
+                while autobeggerwrap do
+                    game:GetService("ReplicatedStorage").Remotes.Misc.DialogAction:FireServer"beg"
+                    task.wait(1)
+                end
+            end)
+        end
+    end
+})
+
+local DebugController = require(Players.LocalPlayer.PlayerScripts.Controllers:WaitForChild("DebugController"))
+
+MiscBox:AddToggle("enable handicaps", {
+    Text = "Enable Handicaps",
+    Tooltip = "enables auto shoot and aim assist for pc",
+    Default = false,
+    Callback = function(v) enablehandicaps = v DebugController:SetHandicapsEnabled(v) end
+})
+
+
+local MeleeRangeSlider
+
+MiscBox:AddToggle("extendmeleerange", {
+    Text = "Extend Melee Range",
+    Default = false,
+    Callback = function(v)
+        extendmeleerangeon = v
+        if MeleeRangeSlider then MeleeRangeSlider:SetVisible(v) end
+    end,
+})
+
+MeleeRangeSlider = MiscBox:AddSlider("extendmeleerangevalue", {
+    Text = "Melee Range",
+    Default = 10,
+    Min = 1,
+    Max = 30,
+    Rounding = 1,
+    Suffix = " studs",
+    Callback = function(v) extendmeleerangevalue = v end,
+})
+MeleeRangeSlider:SetVisible(false)
+
+MiscBox:AddToggle("FinisherChat", {
+    Text = "Finisher Chat Spammer",
+    Default = false,
+    Callback = function(v) finisherchaton = v end,
+})
+
+local LoadBox = Tabs.Misc:AddRightGroupbox("Load")
+
+LoadBox:AddToggle("SilentLoad", {
+    Text = "Silent Load",
+    Default = SilentLoad,
+    Callback = function(v) Library:Toggle(not v) end,
+})
+
+
+local Toggles = Library.Toggles
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local automationbox = Tabs.Misc:AddRightGroupbox("Automation")
+
+
+
+local autoWeaponsEnabled = false
+local selectedLoadout = {
+    primaryWeapons[1],  
+    secondaryWeapons[6], 
+    meleeWeapons[3],   
+    utilityWeapons[5],   
+}
+
+automationbox:AddToggle("AutoPickWeapons", {
+    Text = "Auto Pick Loadout",
+    Default = false,
+    Callback = function(v)
+        autoWeaponsEnabled = v
+    end
+})
+
+local AutoWeaponsDep = automationbox:AddDependencyBox()
+
+AutoWeaponsDep:AddDropdown("AutoPrimary", {
+    Values = primaryWeapons,
+    Default = 1,
+    Multi = false,
+    Text = "Primary",
+    Callback = function(v) selectedLoadout[1] = v end
+})
+
+AutoWeaponsDep:AddDropdown("AutoSecondary", {
+    Values = secondaryWeapons,
+    Default = 6,
+    Multi = false,
+    Text = "Secondary",
+    Callback = function(v) selectedLoadout[2] = v end
+})
+
+AutoWeaponsDep:AddDropdown("AutoMelee", {
+    Values = meleeWeapons,
+    Default = 3,
+    Multi = false,
+    Text = "Melee",
+    Callback = function(v) selectedLoadout[3] = v end
+})
+
+AutoWeaponsDep:AddDropdown("AutoUtility", {
+    Values = utilityWeapons,
+    Default = 5,
+    Multi = false,
+    Text = "Utility",
+    Callback = function(v) selectedLoadout[4] = v end
+})
+
+AutoWeaponsDep:SetupDependencies({
+    { Toggles.AutoPickWeapons, true }
+})
+
+
+
+local autoVoteEnabled = false
+local selectedMap = "Arena"
+local rivalsMaps = {
+    "Arena", "Backrooms", "Battleground", "Big Arena", "Big Backrooms",
+    "Big Crossroads", "Big Graveyard", "Bridge", "Construction", "Crossroads",
+    "Docks", "Graveyard", "Onyx", "Playground", "Shooting Range", "Splash", "Station"
+}
+
+automationbox:AddToggle("AutoVoteMap", {
+    Text = "Auto Vote Map",
+    Default = false,
+    Callback = function(v)
+        autoVoteEnabled = v
+    end
+})
+
+local AutoVoteDep = automationbox:AddDependencyBox()
+
+AutoVoteDep:AddDropdown("AutoMapSelect", {
+    Values = rivalsMaps,
+    Default = 1,
+    Multi = false,
+    Text = "Map",
+    Callback = function(v)
+        selectedMap = v
+    end
+})
+
+AutoVoteDep:SetupDependencies({
+    { Toggles.AutoVoteMap, true }
+})
+
+
+
+local autoQueueEnabled = false
+local selectedQueue = "5v5"
+local queueModes = { "1v1", "2v2", "3v3", "4v4", "5v5", "2v2 Ranked", "1v1 Ranked", "FFA" }
+
+automationbox:AddToggle("AutoJoinQueue", {
+    Text = "Auto Join Queue",
+    Default = false,
+    Callback = function(v)
+        autoQueueEnabled = v
+    end
+})
+
+local AutoQueueDep = automationbox:AddDependencyBox()
+
+AutoQueueDep:AddDropdown("AutoQueueMode", {
+    Values = queueModes,
+    Default = 5, 
+    Multi = false,
+    Text = "Queue Mode",
+    Callback = function(v)
+        selectedQueue = v
+    end
+})
+
+AutoQueueDep:SetupDependencies({
+    { Toggles.AutoJoinQueue, true }
+})
+
+
+
+MiscBox:AddButton({
+    Text = "Verify & Redeem All Codes",
+    Func = function()
+        task.spawn(function()
+            local dataRemotes = Remotes:WaitForChild("Data")
+            pcall(function()
+                dataRemotes:WaitForChild("VerifyCodes"):FireServer()
+            end)
+            task.wait(0.5)
+
+            local redeemRemote = dataRemotes:WaitForChild("RedeemCode")
+            local codes = { "BONUS", "BOOST", "ROBLOX_RTC", "COMMUNITY28" }
+
+            for _, code in ipairs(codes) do
+                pcall(function()
+                    redeemRemote:InvokeServer(code)
+                end)
+                task.wait(1.5)
+            end
+
+            if Library.Notify then
+                Library:Notify("Finished redeeming codes!", 3)
+            end
+        end)
+    end
+})
+
+
+task.spawn(function()
+    while task.wait(2) do
+        if autoWeaponsEnabled then
+            pcall(function()
+                Remotes.Replication.Fighter.PickWeapons:FireServer(selectedLoadout)
+            end)
+        end
+
+        if autoVoteEnabled then
+            pcall(function()
+                Remotes.Duels.Vote:FireServer(selectedMap)
+            end)
+        end
+
+        if autoQueueEnabled then
+            pcall(function()
+                Remotes.Matchmaking.JoinQueue:InvokeServer(selectedQueue)
+            end)
+        end
+    end
+end)
+
+
+
+local MenuGroup = Tabs["UI Settings"]:AddLeftGroupbox("Menu")
+
+MenuGroup:AddToggle("KeybindMenuOpen", {
+    Default = Library.KeybindFrame.Visible,
+    Text = "Open Keybind Menu",
+    Callback = function(v) Library.KeybindFrame.Visible = v end,
+})
+
+MenuGroup:AddToggle("ShowCustomCursor", {
+    Text = "Custom Cursor",
+    Default = Library.ShowCustomCursor,
+    Callback = function(v) Library.ShowCustomCursor = v end,
+})
+
+MenuGroup:AddToggle("enableloadingscreen", {
+    Text = "Show loading screen",
+    Default = true,
+    Callback = function(v) showloadingscreen = v end,
+})
+
+MenuGroup:AddDropdown("NotificationSide", {
+    Values = { "Left", "Right" },
+    Default = "Right",
+    Text = "Notification Side",
+    Callback = function(v) Library:SetNotifySide(v) end,
+})
+
+
+
+MenuGroup:AddSlider("UICornerSlider", {
+    Text = "Corner Radius",
+    Default = Library.CornerRadius,
+    Min = 0,
+    Max = 20,
+    Rounding = 0,
+    Callback = function(v) Window:SetCornerRadius(v) end,
+})
+
+MenuGroup:AddLabel("Menu bind"):AddKeyPicker("MenuKeybind", {
+    Default = "RightShift",
+    NoUI = true,
+    Text = "Menu keybind",
+})
+
+MenuGroup:AddButton("Unload", function() Library:Unload() end)
+
+Library.ToggleKeybind = Options.MenuKeybind
+
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({ "MenuKeybind" })
+
+if not isfolder("Insomnia") then makefolder("Insomnia") end
+
+ThemeManager:SetFolder("Insomnia")
+SaveManager:SetFolder("Insomnia")
+SaveManager:BuildConfigSection(Tabs["UI Settings"])
+ThemeManager:ApplyToTab(Tabs["UI Settings"])
+
+task.spawn(function()
+    pcall(function() ThemeManager:ApplyTheme() end)
+    pcall(function() SaveManager:LoadAutoloadConfig() end)
+end)
+
+task.spawn(function()
+    Library:Notify({
+        Title = "Insomnia",
+        Description = "Loading modules...",
+        Time = 3,
+    })
+    task.wait(0.4)
+    Library:Notify({
+        Title = "Insomnia Premium",
+        Description = "Loaded successfully",
+        Time = 6,
+    })
+end)
