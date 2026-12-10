@@ -2786,7 +2786,7 @@ if isV1Mode then
     if explttimer >= effAttackTime and explttimer < effCycleLen then
         wantVoid = true
         local remaining = effCycleLen - explttimer
-        voidReason = voidReason or format("v1 void %.2f/%.2f", , )
+        voidReason = voidReason or format("v1 void %.2f/%.2f")
     end
 end
 
