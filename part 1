@@ -1926,7 +1926,7 @@ end
 
 
 Window = Library:CreateWindow({
-Title = "<font color='#E8E8F0'><b>INSOMNIA</b></font> " .. "<font color='#8585B5'>PREMIUM</font>",
+Title = "<font color='#E8E8F0'><b>INSOMNIA</b></font> <font color='#8585B5'>PREMIUM</font>",
 
     Footer = "https://discord.gg/cdpjP9JtCK", 
 
