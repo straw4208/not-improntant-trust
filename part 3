@@ -22,211 +22,213 @@ local function isTeammate(plr)
     return false
 end
 
+local cFovGlow1 = Drawing.new("Circle")
+cFovGlow1.NumSides = 120
+cFovGlow1.Filled = true
+cFovGlow1.ZIndex = 1
 
-    cFovGlow1 = Drawing.new("Circle")
-    cFovGlow1.NumSides = 120
-    cFovGlow1.Filled = true
-    cFovGlow1.ZIndex = 1
+local cFovGlow2 = Drawing.new("Circle")
+cFovGlow2.NumSides = 120
+cFovGlow2.Filled = true
+cFovGlow2.ZIndex = 2
 
-    cFovGlow2 = Drawing.new("Circle")
-    cFovGlow2.NumSides = 120
-    cFovGlow2.Filled = true
-    cFovGlow2.ZIndex = 2
+local cFovGlow3 = Drawing.new("Circle")
+cFovGlow3.NumSides = 120
+cFovGlow3.Filled = true
+cFovGlow3.ZIndex = 3
 
-    cFovGlow3 = Drawing.new("Circle")
-    cFovGlow3.NumSides = 120
-    cFovGlow3.Filled = true
-    cFovGlow3.ZIndex = 3
+local cFovBorder = Drawing.new("Circle")
+cFovBorder.NumSides = 120
+cFovBorder.Filled = false
+cFovBorder.ZIndex = 4
+cFovBorder.Thickness = 2
 
-    cFovBorder = Drawing.new("Circle")
-    cFovBorder.NumSides = 120
-    cFovBorder.Filled = false
-    cFovBorder.ZIndex = 4
-    cFovBorder.Thickness = 2
+local cFovInner = Drawing.new("Circle")
+cFovInner.NumSides = 80
+cFovInner.Filled = false
+cFovInner.ZIndex = 5
 
-    cFovInner = Drawing.new("Circle")
-    cFovInner.NumSides = 80
-    cFovInner.Filled = false
-    cFovInner.ZIndex = 5
+local cFovDot = Drawing.new("Circle")
+cFovDot.NumSides = 40
+cFovDot.Filled = true
+cFovDot.ZIndex = 6
 
-    cFovDot = Drawing.new("Circle")
-    cFovDot.NumSides = 40
-    cFovDot.Filled = true
-    cFovDot.ZIndex = 6
+local function hideCounterFov()
+    cFovGlow1.Visible = false
+    cFovGlow2.Visible = false
+    cFovGlow3.Visible = false
+    cFovBorder.Visible = false
+    cFovInner.Visible = false
+    cFovDot.Visible = false
+end
 
-    local function hideCounterFov()
-        cFovGlow1.Visible = false
-        cFovGlow2.Visible = false
-        cFovGlow3.Visible = false
-        cFovBorder.Visible = false
-        cFovInner.Visible = false
-        cFovDot.Visible = false
+local function hideEspFor(boxData, hpData, rankData)
+    if boxData then boxData.Box.Visible = false end
+    if hpData then
+        hpData.Bar.Visible = false
+        hpData.Bg.Visible = false
     end
+    if rankData then rankData.rank.Visible = false end
+end
 
-    local function hideEspFor(boxData, hpData, rankData)
-        if boxData then boxData.Box.Visible = false end
-        if hpData then
-            hpData.Bar.Visible = false
-            hpData.Bg.Visible = false
-        end
-        if rankData then rankData.rank.Visible = false end
-    end
+local lastRankScanTick = 0
+local shouldUpdateRankData = false
+local lastGradTick = 0
 
-    RunService.PreRender:Connect(function()
-        local cam = workspace.CurrentCamera
+RunService.PreRender:Connect(function()
+    local cam = workspace.CurrentCamera
     if not cam then return end
     local vpCenter = cam.ViewportSize / 2
 
-        if AimbotFOV then
-            AimbotFOV.Position = vpCenter
-            AimbotFOV.Radius = getgenv().AimbotConfig.FOVRadius
-            AimbotFOV.Visible = getgenv().AimbotConfig.ShowFOV
-            AimbotFOV.Color = getgenv().AimbotConfig.FOVColor or Color3.fromRGB(255, 255, 255)
-        end
+    if AimbotFOV then
+        AimbotFOV.Position = vpCenter
+        AimbotFOV.Radius = getgenv().AimbotConfig.FOVRadius
+        AimbotFOV.Visible = getgenv().AimbotConfig.ShowFOV
+        AimbotFOV.Color = getgenv().AimbotConfig.FOVColor or Color3.fromRGB(255, 255, 255)
+    end
 
-        local silentaimon = getgenv().silentaimon
-        if silentaimon == nil and _G then silentaimon = _G.silentaimon end
-        if silentaimon == nil and shared then silentaimon = shared.silentaimon end
-        if silentaimon == nil then silentaimon = false end
+    local silentaimon = getgenv().silentaimon
+    if silentaimon == nil and _G then silentaimon = _G.silentaimon end
+    if silentaimon == nil and shared then silentaimon = shared.silentaimon end
+    if silentaimon == nil then silentaimon = false end
 
-        local silentaimonfov = getgenv().silentaimonfov
-        if silentaimonfov == nil and _G then silentaimonfov = _G.silentaimonfov end
-        if silentaimonfov == nil and shared then silentaimonfov = shared.silentaimonfov end
-        silentaimonfov = tonumber(silentaimonfov) or 10
+    local silentaimonfov = getgenv().silentaimonfov
+    if silentaimonfov == nil and _G then silentaimonfov = _G.silentaimonfov end
+    if silentaimonfov == nil and shared then silentaimonfov = shared.silentaimonfov end
+    silentaimonfov = tonumber(silentaimonfov) or 10
 
-        local showsilentaimonfov = showsilentaimonfov
-        if showsilentaimonfov == nil and _G then showsilentaimonfov = _G.showsilentaimonfov end
-        if showsilentaimonfov == nil and shared then showsilentaimonfov = shared.showsilentaimonfov end
-        if showsilentaimonfov == nil then showsilentaimonfov = true end
+    local showsilentaimonfov = getgenv().showsilentaimonfov
+    if showsilentaimonfov == nil and _G then showsilentaimonfov = _G.showsilentaimonfov end
+    if showsilentaimonfov == nil and shared then showsilentaimonfov = shared.showsilentaimonfov end
+    if showsilentaimonfov == nil then showsilentaimonfov = true end
 
-        local silentaimonfovcolor = silentaimonfovcolor
-        if silentaimonfovcolor == nil and _G then silentaimonfovcolor = _G.silentaimonfovcolor end
-        if silentaimonfovcolor == nil and shared then silentaimonfovcolor = shared.silentaimonfovcolor end
-        if typeof(silentaimonfovcolor) ~= "Color3" then
-            if typeof(silentaimonfovcolor) == "table" then
-                silentaimonfovcolor = silentaimonfovcolor.Value or silentaimonfovcolor.Color or Color3.fromRGB(255, 255, 255)
-            else
-                silentaimonfovcolor = Color3.fromRGB(255, 255, 255)
-            end
-        end
-
-        local wallCheckSilent = wallCheckSilent
-        if wallCheckSilent == nil and _G then wallCheckSilent = _G.wallCheckSilent end
-        if wallCheckSilent == nil and shared then wallCheckSilent = shared.wallCheckSilent end
-        wallCheckSilent = wallCheckSilent == true
-
-        local cfg = {
-            Enabled   = silentaimon,
-            FOVRadius = silentaimonfov,
-            ShowFOV   = showsilentaimonfov,
-            FOVColor  = silentaimonfovcolor,
-            WallCheck = wallCheckSilent,
-        }
-
-        if FOV then
-            FOV.Position = vpCenter
-            FOV.Radius   = cfg.FOVRadius
-            FOV.Visible  = (cfg.Enabled == true and cfg.ShowFOV == true)
-            FOV.Color    = cfg.FOVColor
-        end
-
-        if counterfov == true then
-            local target2dpos, onScreen = vpCenter, false
-            local ct = cachedClosest
-            if ct and ct.Parent and ct.Parent:FindFirstChild("HumanoidRootPart") then
-                local sp = Camera:WorldToViewportPoint(ct.Position)
-                if sp and sp.Z > 0 then
-                    target2dpos = Vector2.new(sp.X, sp.Y)
-                    onScreen = true
-                end
-            end
-
-            local pos = (counterfovpos == "Target" and onScreen) and target2dpos or vpCenter
-            local colA = counterfovcolor or Color3.fromRGB(255, 255, 255)
-            local colB = counterfovcolor2 or Color3.fromRGB(120, 200, 255)
-            local colC = counterfovcolor3 or Color3.fromRGB(255, 90, 90)
-            local bCol = counterfovbordercolor or Color3.fromRGB(0, 0, 0)
-            local alpha = counterfovalphatransparency or 1
-            local baseRadius = counterfovsize or 10
-
-            local finalColor = colA
-            if counterfovgradient and os.clock() - (lastGradTick or 0) > 0.05 then
-                lastGradTick = os.clock()
-                local t = os.clock() * (counterfovspinspeed or 0.5)
-                local mix = (math.sin(t) + 1) / 2
-                if onScreen then
-                    finalColor = colB:Lerp(colC, mix)
-                else
-                    finalColor = colA:Lerp(colB, mix)
-                end
-            elseif onScreen then
-                finalColor = colB
-            end
-
-            local glowOn    = counterfovglow ~= false
-            local glowScale = counterfovglowsize or 5
-
-            if glowOn then
-                cFovGlow1.Position = pos
-                cFovGlow1.Radius = baseRadius * 0.85 + glowScale
-                cFovGlow1.Color = finalColor
-                cFovGlow1.Transparency = 0.2 * alpha
-                cFovGlow1.Visible = true
-
-                cFovGlow2.Position = pos
-                cFovGlow2.Radius = baseRadius * 0.92 + glowScale * 0.6
-                cFovGlow2.Color = finalColor
-                cFovGlow2.Transparency = 0.15 * alpha
-                cFovGlow2.Visible = true
-
-                cFovGlow3.Position = pos
-                cFovGlow3.Radius = baseRadius * 0.98 + glowScale * 0.3
-                cFovGlow3.Color = finalColor
-                cFovGlow3.Transparency = 0.1 * alpha
-                cFovGlow3.Visible = true
-            else
-                cFovGlow1.Visible = false
-                cFovGlow2.Visible = false
-                cFovGlow3.Visible = false
-            end
-
-            cFovBorder.Position = pos
-            cFovBorder.Radius = baseRadius * (counterfovbordersize or 1)
-            cFovBorder.Color = bCol
-            cFovBorder.Transparency = alpha
-            cFovBorder.Thickness = counterfovborderthickness or counterfovthickness or 2
-            cFovBorder.Visible = true
-
-            if counterfovinner then
-                cFovInner.Position = pos
-                cFovInner.Radius = math.max(1, baseRadius - (counterfovinnersize or 2))
-                cFovInner.Color = finalColor
-                cFovInner.Transparency = alpha
-                cFovInner.Thickness = 1
-                cFovInner.Visible = true
-            else
-                cFovInner.Visible = false
-            end
-
-            if counterfovdot then
-                cFovDot.Position = pos
-                cFovDot.Radius = counterfovdotsize or 2
-                cFovDot.Color = finalColor
-                cFovDot.Transparency = alpha
-                cFovDot.Visible = true
-            else
-                cFovDot.Visible = false
-            end
+    local silentaimonfovcolor = getgenv().silentaimonfovcolor
+    if silentaimonfovcolor == nil and _G then silentaimonfovcolor = _G.silentaimonfovcolor end
+    if silentaimonfovcolor == nil and shared then silentaimonfovcolor = shared.silentaimonfovcolor end
+    if typeof(silentaimonfovcolor) ~= "Color3" then
+        if typeof(silentaimonfovcolor) == "table" then
+            silentaimonfovcolor = silentaimonfovcolor.Value or silentaimonfovcolor.Color or Color3.fromRGB(255, 255, 255)
         else
-            hideCounterFov()
+            silentaimonfovcolor = Color3.fromRGB(255, 255, 255)
+        end
+    end
+
+    local wallCheckSilent = getgenv().wallCheckSilent
+    if wallCheckSilent == nil and _G then wallCheckSilent = _G.wallCheckSilent end
+    if wallCheckSilent == nil and shared then wallCheckSilent = shared.wallCheckSilent end
+    wallCheckSilent = wallCheckSilent == true
+
+    local cfg = {
+        Enabled   = silentaimon,
+        FOVRadius = silentaimonfov,
+        ShowFOV   = showsilentaimonfov,
+        FOVColor  = silentaimonfovcolor,
+        WallCheck = wallCheckSilent,
+    }
+
+    if FOV then
+        FOV.Position = vpCenter
+        FOV.Radius   = cfg.FOVRadius
+        FOV.Visible  = (cfg.Enabled == true and cfg.ShowFOV == true)
+        FOV.Color    = cfg.FOVColor
+    end
+
+    if counterfov == true then
+        local target2dpos, onScreen = vpCenter, false
+        local ct = cachedClosest
+        if ct and ct.Parent and ct.Parent:FindFirstChild("HumanoidRootPart") then
+            local sp = cam:WorldToViewportPoint(ct.Position)
+            if sp and sp.Z > 0 then
+                target2dpos = Vector2.new(sp.X, sp.Y)
+                onScreen = true
+            end
         end
 
-        local lastRankScanTick = lastRankScanTick or 0
-        local shouldUpdateRankData = false
-        if tick() - lastRankScanTick >= 0.2 then
-            lastRankScanTick = tick()
-            shouldUpdateRankData = true
+        local pos = (counterfovpos == "Target" and onScreen) and target2dpos or vpCenter
+        local colA = counterfovcolor or Color3.fromRGB(255, 255, 255)
+        local colB = counterfovcolor2 or Color3.fromRGB(120, 200, 255)
+        local colC = counterfovcolor3 or Color3.fromRGB(255, 90, 90)
+        local bCol = counterfovbordercolor or Color3.fromRGB(0, 0, 0)
+        local alpha = counterfovalphatransparency or 1
+        local baseRadius = counterfovsize or 10
+
+        local finalColor = colA
+        if counterfovgradient and os.clock() - lastGradTick > 0.05 then
+            lastGradTick = os.clock()
+            local t = os.clock() * (counterfovspinspeed or 0.5)
+            local mix = (math.sin(t) + 1) / 2
+            if onScreen then
+                finalColor = colB:Lerp(colC, mix)
+            else
+                finalColor = colA:Lerp(colB, mix)
+            end
+        elseif onScreen then
+            finalColor = colB
         end
+
+        local glowOn    = counterfovglow ~= false
+        local glowScale = counterfovglowsize or 5
+
+        if glowOn then
+            cFovGlow1.Position = pos
+            cFovGlow1.Radius = baseRadius * 0.85 + glowScale
+            cFovGlow1.Color = finalColor
+            cFovGlow1.Transparency = 0.2 * alpha
+            cFovGlow1.Visible = true
+
+            cFovGlow2.Position = pos
+            cFovGlow2.Radius = baseRadius * 0.92 + glowScale * 0.6
+            cFovGlow2.Color = finalColor
+            cFovGlow2.Transparency = 0.15 * alpha
+            cFovGlow2.Visible = true
+
+            cFovGlow3.Position = pos
+            cFovGlow3.Radius = baseRadius * 0.98 + glowScale * 0.3
+            cFovGlow3.Color = finalColor
+            cFovGlow3.Transparency = 0.1 * alpha
+            cFovGlow3.Visible = true
+        else
+            cFovGlow1.Visible = false
+            cFovGlow2.Visible = false
+            cFovGlow3.Visible = false
+        end
+
+        cFovBorder.Position = pos
+        cFovBorder.Radius = baseRadius * (counterfovbordersize or 1)
+        cFovBorder.Color = bCol
+        cFovBorder.Transparency = alpha
+        cFovBorder.Thickness = counterfovborderthickness or counterfovthickness or 2
+        cFovBorder.Visible = true
+
+        if counterfovinner then
+            cFovInner.Position = pos
+            cFovInner.Radius = math.max(1, baseRadius - (counterfovinnersize or 2))
+            cFovInner.Color = finalColor
+            cFovInner.Transparency = alpha
+            cFovInner.Thickness = 1
+            cFovInner.Visible = true
+        else
+            cFovInner.Visible = false
+        end
+
+        if counterfovdot then
+            cFovDot.Position = pos
+            cFovDot.Radius = counterfovdotsize or 2
+            cFovDot.Color = finalColor
+            cFovDot.Transparency = alpha
+            cFovDot.Visible = true
+        else
+            cFovDot.Visible = false
+        end
+    else
+        hideCounterFov()
+    end
+
+    if tick() - lastRankScanTick >= 0.2 then
+        lastRankScanTick = tick()
+        shouldUpdateRankData = true
+    end
+end)
 
 local boxesOn          = settings.BoxesOn
 local boxColor         = settings.BoxColor
