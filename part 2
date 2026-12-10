@@ -2964,18 +2964,18 @@ if shouldFire then
 
             fireShot(ctx, effectiveLead)
 
-            for i = 2, burstCount do
-                task.delay(stagger * (i - 1), function()
-                    if not rageboton then return end
-                    if not ctx.hitPart.Parent or not ctx.root.Parent then return end
-                    if not ctx.humanoid.Parent or ctx.humanoid.Health <= 0 then return end
-                    if ctx.item ~= ctx.fighter.EquippedItem then return end
+for i = 2, burstCount do
+    task.delay(stagger * (i - 1), function()
+        if not rageboton then return end
+        if not ctx.hitPart.Parent or not ctx.root.Parent then return end
+        if not ctx.humanoid.Parent or ctx.humanoid.Health <= 0 then return end
+        if ctx.item ~= ctx.fighter.EquippedItem then return end
 
-                    prepShot(ctx.item, ctx.fighter)
-                    ctx.jitter = jitterBase * (1 + (i - 1) * 0.4) * adaptiveSpread
-                    fireShot(ctx, effectiveLead + stagger * (i - 1))
-                end)
-            end
+        prepShot(ctx.item, ctx.fighter)
+        ctx.jitter = jitterBase * (1 + (i - 1) * 0.4) * adaptiveSpread
+        fireShot(ctx, effectiveLead + stagger * (i - 1))
+    end)
+end
 
             cycle.lastShotAt = now
             cycle.shots = cycle.shots + burstCount
