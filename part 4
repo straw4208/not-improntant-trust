@@ -1,0 +1,2246 @@
+--chunk 5
+local Players    = game:GetService("Players")
+        local RunService = game:GetService("RunService")
+        local lplr       = Players.LocalPlayer
+
+    local ViewmodelDisabler = (function()
+
+
+
+        local state = {
+            Hooked            = false,
+            AimingHooked      = false,
+            OriginalUpdate    = nil,
+            OriginalMuzzle    = nil,
+            OriginalSetAiming = nil,
+            OriginalPlayAnim  = nil,
+            OriginalAnimPlay  = nil,
+            OriginalStartAim  = nil,
+            OriginalAimSpeed  = nil,
+        }
+
+
+        local function multiHas(value, key)
+            if type(value) ~= "table" then return false end
+            if value[key] == true then return true end
+            for _, item in pairs(value) do
+                if item == key then return true end
+            end
+            return false
+        end
+
+        local function disabled(name)
+            return multiHas(vmDisabled, name)
+        end
+
+        local function zeroSpring(spring, value)
+            if not spring then return end
+            pcall(function()
+                spring.Value  = value
+                spring.Target = value
+            end)
+        end
+
+        local function forceAimValue(vm, enabled)
+            if not vm then return end
+            local v = enabled and 1 or 0
+            vm.IsAiming     = enabled == true
+            vm.Aiming       = enabled == true
+            vm._is_aiming   = enabled == true
+            if vm.CurrentAimValue ~= nil then
+                vm.CurrentAimValue = v
+            end
+        end
+
+
+        local function apply(vm)
+            if not vm then return end
+
+            if disabled("sway") then
+                zeroSpring(vm._sway_spring, Vector2.zero)
+            end
+
+            if disabled("tilt") then
+                zeroSpring(vm._tilt_spring, Vector2.zero)
+                zeroSpring(vm._raycast_tilt_spring, 0)
+            end
+
+            if disabled("bobbing") then
+                zeroSpring(vm._bobbing_speed_spring, 0)
+                zeroSpring(vm._bobbing_value_spring, Vector2.zero)
+                vm._bobbing_tick = 0
+            end
+
+            if disabled("jump animation") then
+                zeroSpring(vm._jump_spring, 0)
+                vm.CurrentJumpValue = 0
+            end
+
+            if disabled("sprint animation") then
+                zeroSpring(vm._sprinting_spring, 0)
+            end
+
+            if disabled("aiming animation") then
+                local item = vm.ClientItem
+                local aiming = vm.IsAiming == true or vm.Aiming == true or vm._is_aiming == true
+                pcall(function()
+                    if item and item.Get then
+                        aiming = aiming or item:Get("IsAiming") == true
+                    end
+                end)
+                if aiming and vm.CurrentAimValue ~= nil then
+                    forceAimValue(vm, true)
+                end
+            end
+        end
+
+
+        local function blockKey(key)
+            local lower = tostring(key or ""):lower()
+            if lower == "" then return false end
+            if disabled("idle animation")   and lower:find("idle",   1, true) then return true end
+            if disabled("jump animation")   and lower:find("jump",   1, true) then return true end
+            if disabled("slide animation")  and lower:find("slide",  1, true) then return true end
+            if disabled("equip animation")  and lower:find("equip",  1, true) then return true end
+            if disabled("reload animation") and lower:find("reload", 1, true) then return true end
+            if disabled("shoot animation")  and (lower:find("shoot",  1, true)
+                                            or lower:find("fire",   1, true)
+                                            or lower:find("attack", 1, true)) then return true end
+            if disabled("sprint animation") and (lower:find("sprint", 1, true)
+                                            or lower:find("run",    1, true)) then return true end
+            return false
+        end
+
+
+        local function installViewmodelHooks()
+            if state.Hooked then return end
+            local ok, vmm = pcall(function()
+                return require(lplr.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.ClientItem.ClientViewModel)
+            end)
+            if not ok or type(vmm) ~= "table" then return end
+
+            if type(vmm.Update) == "function" then
+                state.OriginalUpdate = state.OriginalUpdate or vmm.Update
+                vmm.Update = function(self, ...)
+                    apply(self)
+                    local r = {state.OriginalUpdate(self, ...)}
+                    apply(self)
+                    return table.unpack(r)
+                end
+            end
+
+            if type(vmm.MuzzleFlash) == "function" then
+                state.OriginalMuzzle = state.OriginalMuzzle or vmm.MuzzleFlash
+                vmm.MuzzleFlash = function(self, ...)
+                    if disabled("muzzle flash") then return end
+                    return state.OriginalMuzzle(self, ...)
+                end
+            end
+
+            if type(vmm.SetAiming) == "function" then
+                state.OriginalSetAiming = state.OriginalSetAiming or vmm.SetAiming
+                vmm.SetAiming = function(self, enabled, ...)
+                    local r = {state.OriginalSetAiming(self, enabled, ...)}
+                    if disabled("aiming animation") then
+                        forceAimValue(self, enabled == true)
+                    end
+                    return table.unpack(r)
+                end
+            end
+
+            if type(vmm.PlayAnimation) == "function" then
+                state.OriginalPlayAnim = state.OriginalPlayAnim or vmm.PlayAnimation
+                vmm.PlayAnimation = function(self, key, ...)
+                    if blockKey(key) then return nil end
+                    return state.OriginalPlayAnim(self, key, ...)
+                end
+            end
+
+            pcall(function()
+                local am = require(lplr.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.ClientItem.ClientViewModel.ViewModelAnimator)
+                if type(am) == "table" and type(am.PlayAnimation) == "function" then
+                    state.OriginalAnimPlay = state.OriginalAnimPlay or am.PlayAnimation
+                    am.PlayAnimation = function(self, key, ...)
+                        if blockKey(key) then return nil end
+                        return state.OriginalAnimPlay(self, key, ...)
+                    end
+                end
+            end)
+
+            state.Hooked = true
+        end
+
+
+        local function installAimingHooks()
+            if state.AimingHooked then return end
+            local ok, gun = pcall(function()
+                return require(lplr.PlayerScripts.Modules.ItemTypes.Gun)
+            end)
+            if not ok or type(gun) ~= "table" then return end
+
+            if type(gun.StartAiming) == "function" then
+                state.OriginalStartAim = state.OriginalStartAim or gun.StartAiming
+                gun.StartAiming = function(self, ...)
+                    if not disabled("aiming animation") then
+                        return state.OriginalStartAim(self, ...)
+                    end
+                    self:SetReplicate("IsAiming", true)
+                    self.StopSprinting:Fire()
+                    self.ViewModel:SetAiming(true)
+                    self:SetReplicate("FOVOffset", self.Info.AimFOVOffset)
+                    if self.ViewModel and self.ViewModel.CurrentAimValue ~= nil then
+                        self.ViewModel.CurrentAimValue = 1
+                    end
+                    return true, "StartAiming"
+                end
+            end
+
+            if type(gun.GetAimSpeed) == "function" then
+                state.OriginalAimSpeed = state.OriginalAimSpeed or gun.GetAimSpeed
+                gun.GetAimSpeed = function(self)
+                    if disabled("aiming animation") then
+                        return 999
+                    end
+                    return state.OriginalAimSpeed(self)
+                end
+            end
+
+            state.AimingHooked = true
+        end
+
+
+        local nextHookCheck = 0
+        local nextAimApply  = 0
+
+        RunService.Heartbeat:Connect(function()
+            local now = os.clock()
+
+            if now >= nextHookCheck then
+                nextHookCheck = now + 0.25
+                installViewmodelHooks()
+                if disabled("aiming animation") then
+                    installAimingHooks()
+                end
+            end
+
+            if disabled("aiming animation") and now >= nextAimApply then
+                nextAimApply = now + 0.1
+                pcall(function()
+                    local ctl = require(lplr.PlayerScripts.Controllers.FighterController)
+                    local fighter = ctl.LocalFighter
+                    local item    = fighter and fighter.EquippedItem
+                    local vm      = item and item.ViewModel
+                    if vm then apply(vm) end
+                end)
+            end
+        end)
+
+        return state
+    end)()
+
+
+
+
+
+
+    if getgenv().__VisualExtrasClean then pcall(getgenv().__VisualExtrasClean) end
+
+local Players    = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local lplr       = Players.LocalPlayer
+local camera     = workspace.CurrentCamera
+
+local DRAW_DISTANCE = math.huge
+
+local R15_PAIRS = {
+    {"Head","UpperTorso"}, {"UpperTorso","LowerTorso"},
+    {"UpperTorso","LeftUpperArm"}, {"LeftUpperArm","LeftLowerArm"}, {"LeftLowerArm","LeftHand"},
+    {"UpperTorso","RightUpperArm"}, {"RightUpperArm","RightLowerArm"}, {"RightLowerArm","RightHand"},
+    {"LowerTorso","LeftUpperLeg"}, {"LeftUpperLeg","LeftLowerLeg"}, {"LeftLowerLeg","LeftFoot"},
+    {"LowerTorso","RightUpperLeg"}, {"RightUpperLeg","RightLowerLeg"}, {"RightLowerLeg","RightFoot"},
+}
+local R6_PAIRS = {
+    {"Head","Torso"}, {"Torso","Left Arm"}, {"Torso","Right Arm"},
+    {"Torso","Left Leg"}, {"Torso","Right Leg"},
+}
+local BOX_EDGES = {
+    {1,2},{2,3},{3,4},{4,1},
+    {5,6},{6,7},{7,8},{8,5},
+    {1,5},{2,6},{3,7},{4,8},
+}
+local MAX_LINES = 20
+local MAX_BOX   = 12
+
+local function w2v(pos)
+    local cam = workspace.CurrentCamera
+    if not cam then return nil end
+    local sp, vis = cam:WorldToViewportPoint(pos)
+    if not vis or sp.Z <= 0 then return nil end
+    return Vector2.new(sp.X, sp.Y)
+end
+
+local function isTeammate(p)
+    if p == lplr then return true end
+    if lplr.Team and p.Team and lplr.Team == p.Team then return true end
+    local a = lplr:GetAttribute("Team") or lplr:GetAttribute("TeamID")
+    local b = p:GetAttribute("Team") or p:GetAttribute("TeamID")
+    if a ~= nil and b ~= nil and a == b then return true end
+    return false
+end
+
+local lobbyCache, lobbyAt = false, 0
+local function isLobby()
+    local now = os.clock()
+    if now - lobbyAt < 0.5 then return lobbyCache end
+    lobbyAt = now
+    local pg = lplr:FindFirstChild("PlayerGui")
+    local mg = pg and pg:FindFirstChild("MainGui")
+    local mf = mg and mg:FindFirstChild("MainFrame")
+    local lb = mf and mf:FindFirstChild("Lobby")
+    local cu = lb and lb:FindFirstChild("Currency")
+    lobbyCache = (cu and cu.Visible) == true
+    return lobbyCache
+end
+
+local colors = {
+    skeleton = Color3.new(1, 1, 1),
+    box      = Color3.new(1, 1, 1),
+    name     = Color3.new(1, 1, 1),
+    weapon   = Color3.new(1, 1, 1),
+    distance = Color3.new(1, 1, 1),
+}
+
+local colorsAt = 0
+
+local function refreshColors()
+    local now = os.clock()
+    if now - colorsAt < 0.1 then return end
+    colorsAt = now
+    colors.skeleton = typeof(skeletonespcolor) == "Color3" and skeletonespcolor or Color3.fromRGB(255, 255, 255)
+    colors.box      = typeof(boxesp3dcolor)   == "Color3" and boxes3dcolor      or Color3.fromRGB(255, 255, 255)
+    colors.name     = typeof(nameespcolor)    == "Color3" and nameespcolor     or Color3.fromRGB(255, 255, 255)
+    colors.weapon   = typeof(weaponespcolor)  == "Color3" and weaponespcolor   or Color3.fromRGB(255, 255, 255)
+    colors.distance = typeof(distanceespcolor)== "Color3" and distanceespcolor or Color3.fromRGB(255, 255, 255)
+end
+
+local function getWeaponName(p)
+    local char = p.Character
+    if not char then return "" end
+    local tool = char:FindFirstChildOfClass("Tool")
+    if tool then return tool.Name end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        local eq = hum:FindFirstChild("Equipped")
+        if eq and eq.Value then return eq.Value.Name end
+    end
+    return ""
+end
+
+local CHAR_CACHE = setmetatable({}, { __mode = "k" })
+
+local function getCharInfo(char)
+    local c = CHAR_CACHE[char]
+    if c and c.hum and c.hum.Parent and c.hrp and c.hrp.Parent then
+        if c.parts and next(c.parts) then
+            return c
+        end
+    end
+
+    local hum  = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return nil end
+
+    local hrp  = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then hrp = char.PrimaryPart end
+    if not hrp then
+        for _, p in ipairs(char:GetChildren()) do
+            if p:IsA("BasePart") then hrp = p break end
+        end
+    end
+    if not hrp then return nil end
+
+    local head = char:FindFirstChild("Head")
+
+    local isR15 = char:FindFirstChild("UpperTorso") ~= nil
+    local pairsList = isR15 and R15_PAIRS or R6_PAIRS
+
+    local parts, seen = {}, {}
+    for _, pair in ipairs(pairsList) do
+        for _, name in ipairs({ pair[1], pair[2] }) do
+            if not seen[name] then
+                seen[name] = true
+                local p = char:FindFirstChild(name)
+                if p and p:IsA("BasePart") then parts[name] = p end
+            end
+        end
+    end
+
+    local headSize = head and head.Size or Vector3.new(1, 1, 1)
+    local torso = isR15 and char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+    local torsoSize = torso and torso.Size or Vector3.new(2, 2, 1)
+
+    c = {
+        hum = hum,
+        hrp = hrp,
+        head = head,
+        isR15 = isR15,
+        parts = parts,
+        hipHeight = hum.HipHeight or 2,
+        headHalfY = headSize.Y / 2,
+        boxHalfW  = math.max(headSize.X * 1.5, torsoSize.X * 0.8, 1.5),
+    }
+    CHAR_CACHE[char] = c
+    return c
+end
+
+local function makeLine()
+    local l = Drawing.new("Line")
+    l.Thickness = 1
+    l.Transparency = 1
+    l.Visible = false
+    return l
+end
+
+local function makeText(size)
+    local t = Drawing.new("Text")
+    t.Visible = false
+    t.Center = true
+    t.Outline = true
+    t.Size = size or 14
+    t.Color = Color3.fromRGB(255, 255, 255)
+    t.Font = 2
+    return t
+end
+
+local function rm(obj)
+    if obj then pcall(obj.Remove, obj) end
+end
+
+local SKEL_LINES = math.max(MAX_LINES, #R15_PAIRS, #R6_PAIRS)
+local BOX_LINES  = math.max(MAX_BOX, #BOX_EDGES)
+
+local ESPExtras = (function()
+    local entries = {}
+    local frameParts = {}
+
+    local function newEntry()
+        local e = {
+            Skeleton = {},
+            Box3D    = {},
+            Name     = makeText(14),
+            Weapon   = makeText(13),
+            Distance = makeText(13),
+            skelVis  = false,
+            boxVis   = false,
+            nameVis  = false,
+            wepVis   = false,
+            distVis  = false,
+        }
+        for i = 1, SKEL_LINES do e.Skeleton[i] = makeLine() end
+        for i = 1, BOX_LINES  do e.Box3D[i]    = makeLine() end
+        return e
+    end
+
+    local function destroyEntry(e)
+        for _, l in pairs(e.Skeleton) do rm(l) end
+        for _, l in pairs(e.Box3D)    do rm(l) end
+        rm(e.Name)
+        rm(e.Weapon)
+        rm(e.Distance)
+    end
+
+    local function hideEntry(e)
+        if e.skelVis then
+            for _, l in pairs(e.Skeleton) do l.Visible = false end
+            e.skelVis = false
+        end
+        if e.boxVis then
+            for _, l in pairs(e.Box3D) do l.Visible = false end
+            e.boxVis = false
+        end
+        if e.nameVis then e.Name.Visible = false; e.nameVis = false end
+        if e.wepVis  then e.Weapon.Visible = false; e.wepVis = false end
+        if e.distVis then e.Distance.Visible = false; e.distVis = false end
+    end
+
+    local function getPartScreen(part)
+        local cached = frameParts[part]
+        if cached ~= nil then
+            if cached == false then return nil end
+            return cached
+        end
+        local s = w2v(part.Position)
+        frameParts[part] = s or false
+        return s
+    end
+
+    local function clearFrameCache()
+        table.clear(frameParts)
+    end
+
+    local function isTeammateSafe(p)
+        local ok, res = pcall(isTeammate, p)
+        if ok then return res == true end
+        return false
+    end
+
+    local function isLobbySafe()
+        local ok, res = pcall(isLobby)
+        if ok then return res == true end
+        return false
+    end
+
+    local conn
+
+    conn = RunService.Heartbeat:Connect(function()
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        camera = cam
+
+        local showSkel = skeletonesp == true
+        local showBox  = boxesp3d    == true
+        local showName = nameesp     == true
+        local showWep  = weaponesp   == true
+        local showDist = distanceesp == true
+
+        if not (showSkel or showBox or showName or showWep or showDist) then
+            for _, e in pairs(entries) do hideEntry(e) end
+            return
+        end
+
+        if isLobbySafe() then
+            for _, e in pairs(entries) do hideEntry(e) end
+            return
+        end
+
+        refreshColors()
+        clearFrameCache()
+
+        local myChar = lplr.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local camPos = cam.CFrame.Position
+        local maxDist = DRAW_DISTANCE or 1000
+
+        for _, p in ipairs(Players:GetPlayers()) do
+            local e = entries[p]
+            local char = p.Character
+            local skip = false
+
+            if p == lplr then
+                skip = true
+            elseif not char then
+                skip = true
+            elseif isTeammateSafe(p) then
+                skip = true
+            end
+
+            if skip then
+                if e then hideEntry(e) end
+                continue
+            end
+
+            local info = getCharInfo(char)
+            if not info or info.hum.Health <= 0 then
+                if e then hideEntry(e) end
+                continue
+            end
+
+            if myRoot then
+                local d = (info.hrp.Position - myRoot.Position).Magnitude
+                if d > maxDist then
+                    if e then hideEntry(e) end
+                    continue
+                end
+            end
+
+            if not e then
+                e = newEntry()
+                entries[p] = e
+            end
+
+            local headScreen = info.head and getPartScreen(info.head) or nil
+            local hrpScreen  = getPartScreen(info.hrp)
+
+            if showSkel and (headScreen or hrpScreen) then
+                local pairsList = info.isR15 and R15_PAIRS or R6_PAIRS
+                local drawn = 0
+                for i = 1, SKEL_LINES do
+                    local line = e.Skeleton[i]
+                    local pair = pairsList[i]
+                    if pair then
+                        local pa = info.parts[pair[1]]
+                        local pb = info.parts[pair[2]]
+                        local sa = pa and getPartScreen(pa) or nil
+                        local sb = pb and getPartScreen(pb) or nil
+                        if sa and sb then
+                            line.From = sa
+                            line.To = sb
+                            line.Color = colors.skeleton
+                            line.Thickness = 2
+                            line.Visible = true
+                            drawn = drawn + 1
+                        else
+                            line.Visible = false
+                        end
+                    else
+                        line.Visible = false
+                    end
+                end
+                e.skelVis = drawn > 0
+            elseif e.skelVis then
+                for _, l in pairs(e.Skeleton) do l.Visible = false end
+                e.skelVis = false
+            end
+
+            if showBox and (headScreen or hrpScreen) then
+                local hp = info.hrp.Position
+                local topY = (info.head and info.head.Position.Y or hp.Y) + info.headHalfY
+                local botY = hp.Y - info.hipHeight
+                local w = info.boxHalfW
+                local cX, cZ = hp.X, hp.Z
+                local pts = {
+                    w2v(Vector3.new(cX - w, topY, cZ - w)),
+                    w2v(Vector3.new(cX - w, topY, cZ + w)),
+                    w2v(Vector3.new(cX + w, topY, cZ + w)),
+                    w2v(Vector3.new(cX + w, topY, cZ - w)),
+                    w2v(Vector3.new(cX - w, botY, cZ - w)),
+                    w2v(Vector3.new(cX - w, botY, cZ + w)),
+                    w2v(Vector3.new(cX + w, botY, cZ + w)),
+                    w2v(Vector3.new(cX + w, botY, cZ - w)),
+                }
+                local drawn = 0
+                for i = 1, BOX_LINES do
+                    local edge = BOX_EDGES[i]
+                    local line = e.Box3D[i]
+                    if edge then
+                        local a = pts[edge[1]]
+                        local b = pts[edge[2]]
+                        if a and b then
+                            line.From = a
+                            line.To = b
+                            line.Color = colors.box
+                            line.Thickness = 1
+                            line.Visible = true
+                            drawn = drawn + 1
+                        else
+                            line.Visible = false
+                        end
+                    else
+                        line.Visible = false
+                    end
+                end
+                e.boxVis = drawn > 0
+            elseif e.boxVis then
+                for _, l in pairs(e.Box3D) do l.Visible = false end
+                e.boxVis = false
+            end
+
+            if showName then
+                local namePos = headScreen or (hrpScreen and (hrpScreen - Vector2.new(0, 40)))
+                if namePos then
+                    e.Name.Text = (p.DisplayName ~= "" and p.DisplayName) or p.Name
+                    e.Name.Position = namePos - Vector2.new(0, 20)
+                    e.Name.Color = colors.name
+                    e.Name.Visible = true
+                    e.nameVis = true
+                elseif e.nameVis then
+                    e.Name.Visible = false
+                    e.nameVis = false
+                end
+            elseif e.nameVis then
+                e.Name.Visible = false
+                e.nameVis = false
+            end
+
+            local botScreen = w2v(Vector3.new(info.hrp.Position.X, info.hrp.Position.Y - info.hipHeight, info.hrp.Position.Z))
+            local ty = 2
+
+            if showWep and botScreen then
+                local wname = getWeaponName(p)
+                if wname ~= "" then
+                    e.Weapon.Text = wname
+                    e.Weapon.Position = botScreen + Vector2.new(0, ty)
+                    e.Weapon.Color = colors.weapon
+                    e.Weapon.Visible = true
+                    e.wepVis = true
+                    ty = ty + 16
+                elseif e.wepVis then
+                    e.Weapon.Visible = false
+                    e.wepVis = false
+                end
+            elseif e.wepVis then
+                e.Weapon.Visible = false
+                e.wepVis = false
+            end
+
+            if showDist and botScreen then
+                e.Distance.Text = math.floor((camPos - info.hrp.Position).Magnitude) .. "m"
+                e.Distance.Position = botScreen + Vector2.new(0, ty)
+                e.Distance.Color = colors.distance
+                e.Distance.Visible = true
+                e.distVis = true
+            elseif e.distVis then
+                e.Distance.Visible = false
+                e.distVis = false
+            end
+        end
+    end)
+
+    Players.PlayerRemoving:Connect(function(p)
+        local e = entries[p]
+        if e then
+            destroyEntry(e)
+            entries[p] = nil
+        end
+    end)
+
+    return {
+        Clean = function()
+            if conn then conn:Disconnect() conn = nil end
+            for _, e in pairs(entries) do destroyEntry(e) end
+            table.clear(entries)
+            table.clear(frameParts)
+        end,
+    }
+end)()
+
+getgenv().__VisualExtrasClean = ESPExtras.Clean
+
+
+
+
+    local HitEffects = (function()
+        local Debris       = game:GetService("Debris")
+        local TweenService = game:GetService("TweenService")
+        local SoundService = game:GetService("SoundService")
+
+        local state = { DamageHooked = false, NumbersHooked = false,
+                        OrigDamage = nil, OrigNumbers = nil, LastAt = 0 }
+
+        local TEXTURES = {
+            spark    = "rbxassetid://243660364",
+            glow     = "rbxassetid://6603835352",
+            star     = "rbxassetid://1084982556",
+            heart    = "rbxassetid://120777973",
+            bolt     = "rbxassetid://446111271",
+            soft     = "rbxassetid://5638168605",
+            burst    = "rbxassetid://241650108",
+            confetti = "rbxassetid://12781852245",
+            swirl    = "rbxassetid://5638168605",
+            chain    = "rbxassetid://9632168658",
+        }
+
+        local fxFolder = workspace:FindFirstChild("__HitFXFolder")
+        if not fxFolder then
+            fxFolder = Instance.new("Folder")
+            fxFolder.Name = "__HitFXFolder"
+            fxFolder.Parent = workspace
+        end
+
+        local lastSoundAt = 0
+
+        local function findHit(data, depth)
+            depth = depth or 0
+            if depth > 6 then return nil, nil end
+            if typeof(data) == "Vector3" then return data, nil end
+            if typeof(data) == "Instance" then
+                if data:IsA("BasePart") then return data.Position, data end
+                local p = data:FindFirstChildWhichIsA("BasePart", true)
+                if p then return p.Position, p end
+                return nil, nil
+            end
+            if typeof(data) ~= "table" then return nil, nil end
+            for _, v in pairs(data) do
+                local pos, part = findHit(v, depth + 1)
+                if pos then return pos, part end
+            end
+            return nil, nil
+        end
+
+        local function getColor()
+            return typeof(hiteffectscolor) == "Color3" and hiteffectscolor or Color3.fromRGB(255, 255, 255)
+        end
+
+        local function makeAnchor(pos)
+            local a = Instance.new("Part")
+            a.Name = "__fx"
+            a.Size = Vector3.new(0.1, 0.1, 0.1)
+            a.Transparency = 1
+            a.CanCollide = false
+            a.CanQuery = false
+            a.CanTouch = false
+            a.Anchored = true
+            a.CFrame = CFrame.new(pos)
+            a.Parent = fxFolder
+            return a
+        end
+
+        local function addLight(parent, color, brightness, range, duration)
+            local light = Instance.new("PointLight")
+            light.Color = color
+            light.Brightness = brightness
+            light.Range = range
+            light.Parent = parent
+            TweenService:Create(light, TweenInfo.new(duration), { Brightness = 0 }):Play()
+            task.delay(duration + 0.05, function()
+                if light and light.Parent then light:Destroy() end
+            end)
+        end
+
+        local styles = {}
+
+        styles.burst = function(pos, hitPart, color)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.spark
+            em.Color = ColorSequence.new(color)
+            em.LightEmission = 1
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.4, 0.8)
+            em.Speed = NumberRange.new(14, 28)
+            em.SpreadAngle = Vector2.new(180, 180)
+            em.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.35),
+                NumberSequenceKeypoint.new(0.6, 0.2),
+                NumberSequenceKeypoint.new(1, 0),
+            })
+            em.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(0.7, 0.4),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            em.Parent = a
+            em:Emit(32)
+            Debris:AddItem(a, 1.5)
+        end
+
+        styles.shockwave = function(pos, hitPart, color)
+            for i = 1, 2 do
+                local ring = Instance.new("Part")
+                ring.Shape = Enum.PartType.Cylinder
+                ring.Size = Vector3.new(0.1, 0.5, 0.5)
+                ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+                ring.Anchored = true
+                ring.CanCollide = false
+                ring.CanQuery = false
+                ring.CanTouch = false
+                ring.Material = Enum.Material.Neon
+                ring.Color = color
+                ring.Transparency = 0.25 + (i - 1) * 0.3
+                ring.Parent = fxFolder
+
+                task.delay((i - 1) * 0.05, function()
+                    TweenService:Create(ring, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                        Size = Vector3.new(0.1, 3.5 + i * 1.8, 3.5 + i * 1.8),
+                        Transparency = 1,
+                    }):Play()
+                end)
+                Debris:AddItem(ring, 1)
+            end
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.glow
+            em.Color = ColorSequence.new(color)
+            em.LightEmission = 1
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.25, 0.5)
+            em.Speed = NumberRange.new(8, 16)
+            em.SpreadAngle = Vector2.new(180, 180)
+            em.Size = NumberSequence.new(0.15)
+            em.Parent = a
+            em:Emit(22)
+            Debris:AddItem(a, 1)
+        end
+
+        styles.lightning = function(pos, hitPart, color)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.bolt
+            em.Color = ColorSequence.new(color)
+            em.LightEmission = 1
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.12, 0.28)
+            em.Speed = NumberRange.new(32, 55)
+            em.SpreadAngle = Vector2.new(30, 30)
+            em.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.45),
+                NumberSequenceKeypoint.new(1, 0),
+            })
+            em.Parent = a
+            em:Emit(28)
+            addLight(a, color, 12, 18, 0.2)
+            Debris:AddItem(a, 1)
+        end
+
+        styles.explosive = function(pos, hitPart, color)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.burst
+            em.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0,   Color3.fromRGB(255, 255, 200)),
+                ColorSequenceKeypoint.new(0.3, Color3.fromRGB(255, 170, 50)),
+                ColorSequenceKeypoint.new(1,   Color3.fromRGB(200, 50, 20)),
+            })
+            em.LightEmission = 1
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.4, 0.9)
+            em.Speed = NumberRange.new(16, 32)
+            em.SpreadAngle = Vector2.new(180, 180)
+            em.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.7),
+                NumberSequenceKeypoint.new(1, 0.05),
+            })
+            em.Rotation = NumberRange.new(0, 360)
+            em.RotSpeed = NumberRange.new(-90, 90)
+            em.Parent = a
+            em:Emit(42)
+            addLight(a, Color3.fromRGB(255, 200, 100), 16, 22, 0.3)
+            Debris:AddItem(a, 1.5)
+        end
+
+        styles.neon = function(pos, hitPart, color)
+            for i = 1, 3 do
+                local orb = Instance.new("Part")
+                orb.Shape = Enum.PartType.Ball
+                orb.Anchored = true
+                orb.CanCollide = false
+                orb.CanQuery = false
+                orb.CanTouch = false
+                orb.Material = Enum.Material.Neon
+                orb.Color = color
+                orb.Transparency = 0.15
+                orb.Size = Vector3.new(0.5, 0.5, 0.5)
+                orb.Position = pos
+                orb.Parent = fxFolder
+                task.delay((i - 1) * 0.08, function()
+                    TweenService:Create(orb, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                        Size = Vector3.new(4 + i, 4 + i, 4 + i),
+                        Transparency = 1,
+                    }):Play()
+                end)
+                Debris:AddItem(orb, 1.2)
+            end
+            local a = makeAnchor(pos)
+            addLight(a, color, 14, 20, 0.4)
+            Debris:AddItem(a, 1)
+        end
+
+        styles.void = function(pos, hitPart, color)
+            local voidColor = Color3.fromRGB(120, 40, 180)
+            local a = makeAnchor(pos)
+
+            local implode = Instance.new("ParticleEmitter")
+            implode.Texture = TEXTURES.soft
+            implode.Color = ColorSequence.new(voidColor)
+            implode.LightEmission = 0.5
+            implode.Rate = 0
+            implode.Lifetime = NumberRange.new(0.4, 0.8)
+            implode.Speed = NumberRange.new(-26, -14)
+            implode.SpreadAngle = Vector2.new(180, 180)
+            implode.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.1),
+                NumberSequenceKeypoint.new(1, 0.7),
+            })
+            implode.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.5, 0),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            implode.Parent = a
+            implode:Emit(30)
+
+            local ring = Instance.new("Part")
+            ring.Shape = Enum.PartType.Cylinder
+            ring.Size = Vector3.new(0.1, 0.5, 0.5)
+            ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+            ring.Anchored = true
+            ring.CanCollide = false
+            ring.CanQuery = false
+            ring.CanTouch = false
+            ring.Material = Enum.Material.Neon
+            ring.Color = voidColor
+            ring.Transparency = 0.2
+            ring.Parent = fxFolder
+            TweenService:Create(ring, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Size = Vector3.new(0.1, 5, 5),
+                Transparency = 1,
+            }):Play()
+            Debris:AddItem(ring, 1)
+            addLight(a, voidColor, 8, 16, 0.4)
+            Debris:AddItem(a, 1.5)
+        end
+
+        styles.hearts = function(pos, hitPart, color)
+            local heartColor = Color3.fromRGB(255, 100, 150)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.heart
+            em.Color = ColorSequence.new(heartColor)
+            em.LightEmission = 0.4
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.9, 1.6)
+            em.Speed = NumberRange.new(6, 14)
+            em.SpreadAngle = Vector2.new(45, 45)
+            em.EmissionDirection = Enum.NormalId.Top
+            em.Acceleration = Vector3.new(0, 8, 0)
+            em.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.45),
+                NumberSequenceKeypoint.new(1, 0.2),
+            })
+            em.Parent = a
+            em:Emit(16)
+            Debris:AddItem(a, 2)
+        end
+
+        styles.stars = function(pos, hitPart, color)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.star
+            em.Color = ColorSequence.new(color)
+            em.LightEmission = 1
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.5, 1)
+            em.Speed = NumberRange.new(12, 22)
+            em.SpreadAngle = Vector2.new(180, 180)
+            em.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.55),
+                NumberSequenceKeypoint.new(1, 0),
+            })
+            em.RotSpeed = NumberRange.new(-360, 360)
+            em.Parent = a
+            em:Emit(24)
+            Debris:AddItem(a, 1.5)
+        end
+
+        styles.shards = function(pos, hitPart, color)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.spark
+            em.Color = ColorSequence.new(color)
+            em.LightEmission = 0.3
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.7, 1.2)
+            em.Speed = NumberRange.new(16, 30)
+            em.SpreadAngle = Vector2.new(180, 180)
+            em.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.35),
+                NumberSequenceKeypoint.new(1, 0.1),
+            })
+            em.Rotation = NumberRange.new(0, 360)
+            em.RotSpeed = NumberRange.new(-180, 180)
+            em.Acceleration = Vector3.new(0, -22, 0)
+            em.Drag = 2
+            em.Parent = a
+            em:Emit(26)
+            Debris:AddItem(a, 2)
+        end
+
+        styles.sparks = function(pos, hitPart, color)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.spark
+            em.Color = ColorSequence.new(color)
+            em.LightEmission = 1
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.2, 0.4)
+            em.Speed = NumberRange.new(22, 42)
+            em.SpreadAngle = Vector2.new(180, 180)
+            em.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.18),
+                NumberSequenceKeypoint.new(1, 0),
+            })
+            em.Brightness = 15
+            em.Acceleration = Vector3.new(0, -30, 0)
+            em.Parent = a
+            em:Emit(42)
+            Debris:AddItem(a, 1)
+        end
+
+        styles.confetti = function(pos, hitPart, color)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.confetti
+            em.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0,    Color3.fromRGB(255, 100, 100)),
+                ColorSequenceKeypoint.new(0.25, Color3.fromRGB(100, 255, 100)),
+                ColorSequenceKeypoint.new(0.5,  Color3.fromRGB(100, 100, 255)),
+                ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 255, 100)),
+                ColorSequenceKeypoint.new(1,    Color3.fromRGB(255, 100, 255)),
+            })
+            em.LightEmission = 0.5
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(1, 2)
+            em.Speed = NumberRange.new(16, 30)
+            em.SpreadAngle = Vector2.new(180, 180)
+            em.Size = NumberSequence.new(0.28)
+            em.Rotation = NumberRange.new(0, 360)
+            em.RotSpeed = NumberRange.new(-360, 360)
+            em.Acceleration = Vector3.new(0, -15, 0)
+            em.Drag = 1
+            em.Parent = a
+            em:Emit(52)
+            Debris:AddItem(a, 2.5)
+        end
+
+        styles.chain = function(pos, hitPart, color)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.chain
+            em.Color = ColorSequence.new(color)
+            em.LightEmission = 0.8
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.5, 0.9)
+            em.Speed = NumberRange.new(10, 22)
+            em.SpreadAngle = Vector2.new(90, 90)
+            em.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.4),
+                NumberSequenceKeypoint.new(1, 0.05),
+            })
+            em.RotSpeed = NumberRange.new(-180, 180)
+            em.Parent = a
+            em:Emit(20)
+            Debris:AddItem(a, 1.5)
+        end
+
+        styles.swirl = function(pos, hitPart, color)
+            local a = makeAnchor(pos)
+            local em = Instance.new("ParticleEmitter")
+            em.Texture = TEXTURES.swirl
+            em.Color = ColorSequence.new(color)
+            em.LightEmission = 0.9
+            em.Rate = 0
+            em.Lifetime = NumberRange.new(0.6, 1.1)
+            em.Speed = NumberRange.new(14, 26)
+            em.SpreadAngle = Vector2.new(180, 180)
+            em.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.5),
+                NumberSequenceKeypoint.new(1, 0),
+            })
+            em.RotSpeed = NumberRange.new(-540, 540)
+            em.Drag = 1
+            em.Parent = a
+            em:Emit(28)
+            Debris:AddItem(a, 1.5)
+        end
+
+        local function playHitSound()
+            if hitsoundon ~= true then return end
+            local now = os.clock()
+            if now - lastSoundAt < 0.05 then return end
+            lastSoundAt = now
+
+            local id = hitsoundid
+            if type(id) ~= "string" and type(id) ~= "number" then
+                id = "rbxassetid://1255040462"
+            end
+            if type(id) == "number" then
+                id = "rbxassetid://" .. tostring(id)
+            end
+
+            local snd = Instance.new("Sound")
+            snd.SoundId = id
+            snd.Volume = tonumber(hitsoundvolume) or 0.5
+            snd.PlaybackSpeed = tonumber(hitsoundpitch) or 1
+            snd.Parent = SoundService
+            snd:Play()
+            Debris:AddItem(snd, 4)
+        end
+
+        local function screenFlash(color)
+            if hitflashon ~= true then return end
+            local pg = lplr:FindFirstChild("PlayerGui")
+            if not pg then return end
+
+            local sg = pg:FindFirstChild("__HitFlashGui")
+            if not sg then
+                sg = Instance.new("ScreenGui")
+                sg.Name = "__HitFlashGui"
+                sg.ResetOnSpawn = false
+                sg.IgnoreGuiInset = true
+                sg.DisplayOrder = 999999
+                sg.Parent = pg
+            end
+
+            local f = Instance.new("Frame")
+            f.Size = UDim2.fromScale(1, 1)
+            f.BackgroundColor3 = color or Color3.new(1, 1, 1)
+            f.BackgroundTransparency = 0.75
+            f.BorderSizePixel = 0
+            f.Parent = sg
+
+            TweenService:Create(f, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                BackgroundTransparency = 1,
+            }):Play()
+            Debris:AddItem(f, 0.5)
+        end
+
+        local function spawnEffect(pos, hitPart)
+            if not pos then return end
+            local color = getColor()
+            local styleName = type(hiteffectstyle) == "string" and hiteffectstyle:lower() or "burst"
+            local fn = styles[styleName] or styles.burst
+
+            if type(hiteffectsweld) == "boolean" and hiteffectsweld and hitPart and hitPart.Parent then
+                local oldAnchor = makeAnchor
+                makeAnchor = function(p)
+                    local a = oldAnchor(p)
+                    a.Anchored = false
+                    local weld = Instance.new("WeldConstraint")
+                    weld.Part0 = a
+                    weld.Part1 = hitPart
+                    weld.Parent = a
+                    return a
+                end
+                task.spawn(fn, pos, hitPart, color)
+                makeAnchor = oldAnchor
+            else
+                task.spawn(fn, pos, hitPart, color)
+            end
+
+            playHitSound()
+            screenFlash(color)
+        end
+
+        local function installDamage()
+            if state.DamageHooked then return end
+            local ok, mod = pcall(function()
+                return require(lplr.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.ClientItem.ItemInterface)
+            end)
+            if not ok or type(mod) ~= "table" or type(mod.DamageEffect) ~= "function" then return end
+            state.OrigDamage = state.OrigDamage or mod.DamageEffect
+            mod.DamageEffect = function(self, data, ...)
+                if hiteffectson == true then
+                    local now = os.clock()
+                    if now - state.LastAt > 0.03 then
+                        state.LastAt = now
+                        local pos, part = findHit(data)
+                        if pos then spawnEffect(pos, part) end
+                    end
+                end
+                if disablehitmarker == true then return end
+                return state.OrigDamage(self, data, ...)
+            end
+            state.DamageHooked = true
+        end
+
+        local function installNumbers()
+            if state.NumbersHooked then return end
+            local ok, mod = pcall(function()
+                return require(lplr.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.FighterInterface.DamageIndicators)
+            end)
+            if not ok or type(mod) ~= "table" or type(mod.Create) ~= "function" then return end
+            state.OrigNumbers = state.OrigNumbers or mod.Create
+            mod.Create = function(self, ...)
+                if disabledamagenumbers == true then return end
+                return state.OrigNumbers(self, ...)
+            end
+            state.NumbersHooked = true
+        end
+
+        local conn, nextCheck = nil, 0
+        conn = RunService.Heartbeat:Connect(function()
+            local now = os.clock()
+            if now < nextCheck then return end
+            nextCheck = now + 0.25
+            if hiteffectson == true or disablehitmarker == true then installDamage() end
+            if disabledamagenumbers == true then installNumbers() end
+        end)
+
+        return {
+            Styles = (function()
+                local list = {}
+                for name in pairs(styles) do table.insert(list, name) end
+                table.sort(list)
+                return list
+            end)(),
+            Clean = function()
+                if conn then conn:Disconnect(); conn = nil end
+                pcall(function()
+                    if state.DamageHooked and state.OrigDamage then
+                        require(lplr.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.ClientItem.ItemInterface).DamageEffect = state.OrigDamage
+                    end
+                end)
+                pcall(function()
+                    if state.NumbersHooked and state.OrigNumbers then
+                        require(lplr.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.FighterInterface.DamageIndicators).Create = state.OrigNumbers
+                    end
+                end)
+                if fxFolder and fxFolder.Parent then fxFolder:Destroy() end
+            end,
+        }
+    end)()
+
+    getgenv().__VisualExtrasClean = function()
+        pcall(function() if ESPExtras then ESPExtras.Clean() end end)
+        pcall(function() if Indicators then Indicators.Clean() end end)
+        pcall(function() HitEffects.Clean() end)
+    end
+
+
+
+    local UIS        = game:GetService("UserInputService")
+    local lplr       = game:GetService("Players").LocalPlayer
+
+    if flySpeed                 == nil then flySpeed                 = 50 end
+    if velocityEnabled          == nil then velocityEnabled          = false end
+    if velocitySpeed            == nil then velocitySpeed            = 50 end
+    if slideBoostEnabled        == nil then slideBoostEnabled        = false end
+    if slideBoostValue          == nil then slideBoostValue          = 1 end
+    if doubleJumpHeightEnabled  == nil then doubleJumpHeightEnabled  = false end
+    if doubleJumpHeightValue    == nil then doubleJumpHeightValue    = 1 end
+    if maulSlamEnabled          == nil then maulSlamEnabled          = false end
+    if maulSlamValue            == nil then maulSlamValue            = 1 end
+    if infiniteDoubleJump       == nil then infiniteDoubleJump       = false end
+
+    FlyState = {
+        Gyro = nil, Velocity = nil,
+        Conn = nil, CharConn = nil,
+        CamType = nil, Gui = nil,
+        tf = 0, tr = 0, tu = 0,
+    }
+    if getgenv().__FlyClean then pcall(getgenv().__FlyClean) end
+
+    function flyCleanup()
+        if FlyState.Gyro     then FlyState.Gyro:Destroy();        FlyState.Gyro = nil end
+        if FlyState.Velocity then FlyState.Velocity:Destroy();    FlyState.Velocity = nil end
+        if FlyState.Conn     then FlyState.Conn:Disconnect();     FlyState.Conn = nil end
+        if FlyState.CharConn then FlyState.CharConn:Disconnect(); FlyState.CharConn = nil end
+        if FlyState.Gui      then FlyState.Gui:Destroy();         FlyState.Gui = nil end
+        FlyState.tf, FlyState.tr, FlyState.tu = 0, 0, 0
+        local char = lplr.Character
+        local hum  = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then pcall(function() hum.PlatformStand = false end) end
+        local cam = workspace.CurrentCamera
+        if cam and FlyState.CamType then
+            pcall(function() cam.CameraType = FlyState.CamType end)
+            FlyState.CamType = nil
+        end
+    end
+
+    function buildPad()
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "FlyPad"
+        gui.ResetOnSpawn = false
+        gui.IgnoreGuiInset = true
+        gui.DisplayOrder = 999
+        gui.Parent = (gethui and gethui()) or lplr:WaitForChild("PlayerGui")
+
+        local function mk(text, x, y, field, dir)
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.fromOffset(58, 58)
+            b.AnchorPoint = Vector2.new(0.5, 0.5)
+            b.Position = UDim2.new(0, x, 1, y)
+            b.BackgroundColor3 = Color3.new(0, 0, 0)
+            b.BackgroundTransparency = 0.45
+            b.TextColor3 = Color3.new(1, 1, 1)
+            b.TextScaled = true
+            b.Font = Enum.Font.GothamBold
+            b.Text = text
+            b.AutoButtonColor = false
+            b.BorderSizePixel = 0
+            b.Parent = gui
+
+            local corner = Instance.new("UICorner")
+            corner.CornerRadius = UDim.new(0, 12)
+            corner.Parent = b
+
+            b.MouseButton1Down:Connect(function() FlyState[field] = dir end)
+            b.MouseButton1Up:Connect(function()
+                if FlyState[field] == dir then FlyState[field] = 0 end
+            end)
+            b.MouseLeave:Connect(function()
+                if FlyState[field] == dir then FlyState[field] = 0 end
+            end)
+        end
+
+        mk("W", 105, -195, "tf", 1)
+        mk("A", 40, -130, "tr", -1)
+        mk("S", 105, -130, "tf", -1)
+        mk("D", 170, -130, "tr", 1)
+
+        mk("▲", -110, -195, "tu", 1)
+        mk("▼", -110, -130, "tu", -1)
+
+        FlyState.Gui = gui
+    end
+
+    function flyStart()
+        flyCleanup()
+
+        FlyState.CharConn = lplr.CharacterAdded:Connect(function()
+            task.wait(0.25)
+            if flyEnabled == true then flyStart() end
+        end)
+
+        local hum  = lplr.Character and lplr.Character:FindFirstChildOfClass("Humanoid")
+        local root = lplr.Character and lplr.Character:FindFirstChild("HumanoidRootPart")
+        if not hum or not root then
+            task.delay(0.1, function()
+                if flyEnabled == true and not FlyState.Conn then flyStart() end
+            end)
+            return
+        end
+
+        local cam = workspace.CurrentCamera
+        if cam then FlyState.CamType = cam.CameraType end
+        if UIS.TouchEnabled then buildPad() end
+
+        FlyState.Gyro = Instance.new("BodyGyro")
+        FlyState.Gyro.P         = 9e4
+        FlyState.Gyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+        FlyState.Gyro.CFrame    = root.CFrame
+        FlyState.Gyro.Parent    = root
+
+        FlyState.Velocity = Instance.new("BodyVelocity")
+        FlyState.Velocity.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+        FlyState.Velocity.Velocity = Vector3.zero
+        FlyState.Velocity.Parent   = root
+
+        hum.PlatformStand = true
+
+        FlyState.Conn = RunService.RenderStepped:Connect(function()
+            local h  = lplr.Character and lplr.Character:FindFirstChildOfClass("Humanoid")
+            local rp = lplr.Character and lplr.Character:FindFirstChild("HumanoidRootPart")
+            if not (h and rp) then return end
+            if not FlyState.Gyro or not FlyState.Gyro.Parent
+            or not FlyState.Velocity or not FlyState.Velocity.Parent then
+                flyStart()
+                return
+            end
+
+            h.PlatformStand = true
+
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            if cam.CameraType ~= Enum.CameraType.Custom then
+                cam.CameraType = Enum.CameraType.Custom
+            end
+            FlyState.Gyro.CFrame = cam.CFrame
+
+            local kf, kr, ku = 0, 0, 0
+            if not UIS:GetFocusedTextBox() then
+                kf = (UIS:IsKeyDown(Enum.KeyCode.W) and 1 or 0)
+                - (UIS:IsKeyDown(Enum.KeyCode.S) and 1 or 0)
+                kr = (UIS:IsKeyDown(Enum.KeyCode.D) and 1 or 0)
+                - (UIS:IsKeyDown(Enum.KeyCode.A) and 1 or 0)
+                ku = ((UIS:IsKeyDown(Enum.KeyCode.Space) or UIS:IsKeyDown(Enum.KeyCode.E)) and 1 or 0)
+                - ((UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.Q)) and 1 or 0)
+            end
+
+            local f = math.clamp(kf + FlyState.tf, -1, 1)
+            local r = math.clamp(kr + FlyState.tr, -1, 1)
+            local u = math.clamp(ku + FlyState.tu, -1, 1)
+
+            local move =
+                (cam.CFrame.LookVector  * f) +
+                (cam.CFrame.RightVector * r) +
+                (cam.CFrame.UpVector    * u)
+
+            if move.Magnitude > 0 then
+                FlyState.Velocity.Velocity = move.Unit * (tonumber(flySpeed) or 50)
+            else
+                FlyState.Velocity.Velocity = Vector3.zero
+            end
+        end)
+    end
+
+    local prevFly = false
+    RunService.Heartbeat:Connect(function()
+        local now = flyEnabled == true
+        if now and not prevFly then flyStart()
+        elseif not now and prevFly then flyCleanup() end
+        prevFly = now
+    end)
+
+    getgenv().__FlyClean = flyCleanup
+
+
+    CharMove = (function()
+        state = {
+            Mechanics        = nil,
+            OldSlide         = nil,
+            OldDoubleJump    = nil,
+            OldHighJump      = nil,
+            Hooked           = false,
+            HookedMechanics  = nil,
+            SlideOriginals   = {},
+            ItemOriginals    = {},
+            LastSlidingAt    = 0,
+            Cleanup          = nil,
+        }
+
+        local function getMechanics()
+            if state.Mechanics then return state.Mechanics end
+            local ok, mech = pcall(function()
+                return require(lplr.PlayerScripts.Controllers.MechanicsController)
+            end)
+            if ok and mech then
+                state.Mechanics = mech
+                return mech
+            end
+            return nil
+        end
+
+        local function getRootHumanoid()
+            local c = lplr.Character
+            if not c then return end
+            return c:FindFirstChild("HumanoidRootPart"), c:FindFirstChildOfClass("Humanoid")
+        end
+
+        local function getLocalFighter()
+            local m = getMechanics()
+            return m and m.LocalFighter
+        end
+
+        local function isAirborne(hum, root)
+            if not hum then return false end
+            local st = hum:GetState()
+            if st == Enum.HumanoidStateType.Jumping
+            or st == Enum.HumanoidStateType.Freefall
+            or st == Enum.HumanoidStateType.FallingDown
+            or st == Enum.HumanoidStateType.Physics
+            or st == Enum.HumanoidStateType.PlatformStanding then
+                return true
+            end
+            if hum.FloorMaterial == Enum.Material.Air then return true end
+            return root and math.abs(root.AssemblyLinearVelocity.Y) > 3 or false
+        end
+
+        local function isSliding(hum)
+            local m = getMechanics()
+            if m and m.IsSliding then
+                state.LastSlidingAt = os.clock(); return true
+            end
+            local f = m and m.LocalFighter
+            if f and f.IsSlidingLocally then
+                state.LastSlidingAt = os.clock(); return true
+            end
+            if f and type(f.Get) == "function" then
+                for _, k in ipairs({"IsSliding","SlidingActive"}) do
+                    local ok, v = pcall(function() return f:Get(k) end)
+                    if ok and v then
+                        state.LastSlidingAt = os.clock(); return true
+                    end
+                end
+            end
+            return false
+        end
+
+        local function applyVelocity()
+            if not velocityEnabled then return end
+            local root, hum = getRootHumanoid()
+            if not root or not hum or hum.Health <= 0 then return end
+            local sliding = isSliding(hum)
+            local airborne = isAirborne(hum, root)
+            local grace = os.clock() - (state.LastSlidingAt or 0) < 0.35
+            if sliding then return end
+
+            local move = hum.MoveDirection
+            if move.Magnitude > 0.1 then
+                local dir = Vector3.new(move.X, 0, move.Z).Unit
+                local spd = velocitySpeed or 50
+                root.AssemblyLinearVelocity = Vector3.new(
+                    dir.X * spd,
+                    root.AssemblyLinearVelocity.Y,
+                    dir.Z * spd
+                )
+            elseif not (airborne or grace) then
+                root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+            end
+        end
+
+        getgenv().__LionApplyMovementVelocity = applyVelocity
+
+        local function restoreSlideBoost()
+            for fighter, v in pairs(state.SlideOriginals) do
+                pcall(function()
+                    if fighter and type(fighter.Set) == "function" then
+                        fighter:Set("SlidingSpeedMax", v)
+                    end
+                end)
+                state.SlideOriginals[fighter] = nil
+            end
+        end
+
+        local function applySlideBoost(fighter)
+            if not fighter or not slideBoostEnabled then return end
+            local ok, cur = pcall(function() return fighter:Get("SlidingSpeedMax") end)
+            local base = (state.SlideOriginals[fighter] ~= nil and state.SlideOriginals[fighter])
+                or (ok and cur) or 3
+            state.SlideOriginals[fighter] = base
+            pcall(function()
+                fighter:Set("SlidingSpeedMax", base * (slideBoostValue or 1))
+            end)
+        end
+
+        local function restoreItemInfo()
+            for info, vals in pairs(state.ItemOriginals) do
+                if info then
+                    for k, v in pairs(vals) do
+                        pcall(function() info[k] = v end)
+                    end
+                end
+                state.ItemOriginals[info] = nil
+            end
+        end
+
+        local function saveInfo(info, key)
+            state.ItemOriginals[info] = state.ItemOriginals[info] or {}
+            if state.ItemOriginals[info][key] == nil then
+                state.ItemOriginals[info][key] = info[key]
+            end
+        end
+
+        local function patchItem()
+            local m = getMechanics()
+            local f = m and m.LocalFighter
+            local item = f and f.EquippedItem
+            local info = item and item.Info
+            if not info then return end
+
+            if infiniteDoubleJump then
+                saveInfo(info, "MaxDoubleJumps")
+                info.MaxDoubleJumps = math.huge
+                local oid
+                pcall(function() oid = item:Get("ObjectID") end)
+                if oid and m._double_jumps_used then
+                    m._double_jumps_used[oid] = 0
+                end
+            end
+
+            if maulSlamEnabled then
+                for _, k in ipairs({"SlamDamage", "SlamRadius"}) do
+                    if type(info[k]) == "number" then
+                        saveInfo(info, k)
+                        info[k] = state.ItemOriginals[info][k] * (maulSlamValue or 1)
+                    end
+                end
+            end
+        end
+
+        local function installHooks()
+            local m = getMechanics()
+            if not m then return end
+            if state.Hooked and state.HookedMechanics == m then return end
+            state.Hooked = true
+            state.HookedMechanics = m
+
+            if type(m.Slide) == "function" then
+                state.OldSlide = m.Slide
+                m.Slide = function(self, ...)
+                    applySlideBoost(self and self.LocalFighter)
+                    return state.OldSlide(self, ...)
+                end
+            end
+
+            if type(m.HighJump) == "function" then
+                state.OldHighJump = m.HighJump
+                m.HighJump = function(self, ...)
+                    state.LastSlidingAt = os.clock()
+                    return state.OldHighJump(self, ...)
+                end
+            end
+
+            if type(m.DoubleJump) == "function" then
+                state.OldDoubleJump = m.DoubleJump
+                m.DoubleJump = function(self, ...)
+                    local r = state.OldDoubleJump(self, ...)
+                    if doubleJumpHeightEnabled then
+                        local f = self and self.LocalFighter
+                        local root = f and f.Entity and f.Entity.RootPart
+                        if root then
+                            local v = root.Velocity
+                            root.Velocity = Vector3.new(v.X, v.Y * (doubleJumpHeightValue or 1), v.Z)
+                        end
+                    end
+                    return r
+                end
+            end
+        end
+
+        local conn = RunService.Heartbeat:Connect(function()
+            applyVelocity()
+            local m = getMechanics()
+            if m and slideBoostEnabled then applySlideBoost(m.LocalFighter) end
+            patchItem()
+        end)
+
+        local charConn = lplr.CharacterAdded:Connect(function()
+            state.Mechanics = nil
+            task.delay(0.35, function()
+                installHooks()
+                local m = getMechanics()
+                if m and slideBoostEnabled then applySlideBoost(m.LocalFighter) end
+                patchItem()
+                applyVelocity()
+            end)
+        end)
+
+        installHooks()
+
+        state.Cleanup = function()
+            conn:Disconnect()
+            charConn:Disconnect()
+            restoreSlideBoost()
+            restoreItemInfo()
+            getgenv().__LionApplyMovementVelocity = nil
+        end
+
+        return state
+    end)()
+
+    if getgenv().__CharMoveClean then pcall(getgenv().__CharMoveClean) end
+    getgenv().__CharMoveClean = CharMove.Cleanup
+
+  if getgenv().__SpectateClean then pcall(getgenv().__SpectateClean) end
+
+Spectate = (function()
+    local Players    = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local UIS        = game:GetService("UserInputService")
+    local lplr       = Players.LocalPlayer
+
+    local state = {
+        SavedCameraType    = nil,
+        SavedCameraSubject = nil,
+        Bound              = false,
+        CurrentTarget      = nil,
+        CycleIndex         = 0,
+        OrbitAngle         = 0,
+        BindName           = "__StrawSpectate",
+        LastCameraCFrame   = nil,
+        FreecamPos         = nil,
+        FreecamRot         = CFrame.new(),
+        LastTargetPos      = Vector3.zero,
+    }
+
+    local function getCamera() return workspace.CurrentCamera end
+
+    local function partToPlayer(part)
+        if not part then return nil end
+        if typeof(part) ~= "Instance" then return nil end
+        if part:IsA("Player") then return part end
+        local char = part.Parent
+        if char then
+            local plr = Players:GetPlayerFromCharacter(char)
+            if plr then return plr end
+        end
+        return nil
+    end
+
+    local function isValidTarget(plr)
+        if not plr or typeof(plr) ~= "Instance" then return false end
+        if not plr:IsA("Player") then return false end
+        if plr == lplr or not plr.Parent then return false end
+        local char = plr.Character
+        if not char then return false end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        return hum and hum.Health > 0
+    end
+
+    local function getReferencePoint()
+        local char = lplr.Character
+        local hrp  = char and char:FindFirstChild("HumanoidRootPart")
+        if hrp then return hrp.Position end
+        local cam = getCamera()
+        return cam and cam.CFrame.Position or Vector3.zero
+    end
+
+    local function getAllValidPlayers()
+        local list = {}
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if isValidTarget(plr) then table.insert(list, plr) end
+        end
+        return list
+    end
+
+    local function selectTarget()
+        local mode = getgenv().spectateTargetMode or "Closest"
+        if mode == "Closest" then
+            return partToPlayer(GetClosestPlayer())
+        end
+        local plr = Players:FindFirstChild(mode)
+        if isValidTarget(plr) then return plr end
+        return partToPlayer(GetClosestPlayer())
+    end
+
+    local function cycleTarget(dir)
+        local list = getAllValidPlayers()
+        if #list == 0 then return end
+
+        local idx = 1
+        if state.CurrentTarget then
+            for i, p in ipairs(list) do
+                if p == state.CurrentTarget then idx = i break end
+            end
+        end
+        idx = ((idx - 1 + dir) % #list) + 1
+        state.CurrentTarget = list[idx]
+        state.OrbitAngle = 0
+        state.FreecamPos = nil 
+    end
+
+    local function getFollowCFrame(target, dt)
+        if not isValidTarget(target) then return nil end
+        local char = target.Character
+        if not char then return nil end
+
+        local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+        if not head then return nil end
+
+        local targetPos = head.Position
+        
+        if targetPos.Magnitude > 20000000000000000000000000000000000000000000000000000000000000000000000 then 
+            if state.LastTargetPos.Magnitude > 0 then
+                targetPos = state.LastTargetPos 
+            else
+                return nil 
+            end
+        else
+            state.LastTargetPos = targetPos
+        end
+
+        local lookDir   = head.CFrame.LookVector
+        local mode      = getgenv().spectateMode or "Follow Behind"
+        local dist      = math.clamp(getgenv().spectateDistance or 10, 1, 500)
+        local height    = getgenv().spectateHeight or 3
+        local cam       = getCamera()
+
+        if mode == "First Person" then
+            return CFrame.lookAt(targetPos, targetPos + lookDir * 10)
+
+        elseif mode == "Follow Behind" then
+            local flatLook = Vector3.new(lookDir.X, 0, lookDir.Z)
+            if flatLook.Magnitude < 0.01 then flatLook = Vector3.new(0, 0, -1) end
+            flatLook = flatLook.Unit
+            local behind = targetPos - (flatLook * dist) + Vector3.new(0, height, 0)
+            
+            if cam then
+                return cam.CFrame:Lerp(CFrame.lookAt(behind, targetPos), 0.15) 
+            end
+            return CFrame.lookAt(behind, targetPos)
+
+        elseif mode == "Orbit" then
+            if getgenv().spectateAutoOrbit then
+                state.OrbitAngle = (state.OrbitAngle + ((getgenv().spectateRotateSpeed or 1) * 90 * dt)) % 360
+            else
+                local rotSpeed = 150 * dt
+                if UIS:IsKeyDown(Enum.KeyCode.A) then state.OrbitAngle = (state.OrbitAngle + rotSpeed) % 360 end
+                if UIS:IsKeyDown(Enum.KeyCode.D) then state.OrbitAngle = (state.OrbitAngle - rotSpeed) % 360 end
+            end
+            local r = math.rad(state.OrbitAngle)
+            local x = targetPos.X + math.cos(r) * dist
+            local z = targetPos.Z + math.sin(r) * dist
+            local y = targetPos.Y + height
+            return CFrame.lookAt(Vector3.new(x, y, z), targetPos)
+
+        elseif mode == "Freecam" then
+            if not state.FreecamPos and cam then
+                state.FreecamPos = cam.CFrame.Position
+                state.FreecamRot = cam.CFrame
+            end
+            
+            if state.FreecamPos and cam then
+                local speed = (UIS:IsKeyDown(Enum.KeyCode.LeftShift) and 150 or 50) * dt
+                local move = Vector3.zero
+                
+                if UIS:IsKeyDown(Enum.KeyCode.W) then move += cam.CFrame.LookVector end
+                if UIS:IsKeyDown(Enum.KeyCode.S) then move -= cam.CFrame.LookVector end
+                if UIS:IsKeyDown(Enum.KeyCode.A) then move -= cam.CFrame.RightVector end
+                if UIS:IsKeyDown(Enum.KeyCode.D) then move += cam.CFrame.RightVector end
+                if UIS:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
+                if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.yAxis end
+
+                state.FreecamPos += move * speed
+                
+                if UIS.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+                    local rotX, rotY = UIS:GetMouseDelta()
+                    state.FreecamRot = state.FreecamRot * CFrame.Angles(0, math.rad(-rotX * 0.15), 0)
+                end
+
+                return CFrame.lookAt(state.FreecamPos, state.FreecamPos + (state.FreecamRot.LookVector * 10))
+            end
+        end
+        return nil
+    end
+
+    local function bindCamera()
+        if state.Bound then return end
+        local cam = getCamera()
+        if not cam then return end
+
+        state.SavedCameraType    = cam.CameraType
+        state.SavedCameraSubject = cam.CameraSubject
+        cam.CameraType    = Enum.CameraType.Scriptable
+        cam.CameraSubject = nil
+
+        RunService:BindToRenderStep(state.BindName,
+            Enum.RenderPriority.Camera.Value + 1,
+            function(dt)
+                if not getgenv().spectateEnabled or not state.CurrentTarget then return end
+
+                local c = getCamera()
+                if c and c.CameraType ~= Enum.CameraType.Scriptable then
+                    c.CameraType = Enum.CameraType.Scriptable
+                    c.CameraSubject = nil
+                end
+
+                local cf = getFollowCFrame(state.CurrentTarget, dt)
+                if cf then
+                    c.CFrame = cf
+                    state.LastCameraCFrame = c.CFrame
+                end
+            end
+        )
+        state.Bound = true
+    end
+
+    local function unbindCamera()
+        if not state.Bound then return end
+        RunService:UnbindFromRenderStep(state.BindName)
+        state.Bound = false
+
+        local cam = getCamera()
+        if cam then
+            cam.CameraType    = state.SavedCameraType or Enum.CameraType.Custom
+            cam.CameraSubject = state.SavedCameraSubject
+        end
+        state.LastCameraCFrame = nil
+        state.FreecamPos = nil
+    end
+
+    local function refreshTargetDropdown()
+        local values = { "Closest" }
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= lplr then
+                table.insert(values, plr.Name)
+            end
+        end
+        if Options and Options.spectateTarget then
+            pcall(function() Options.spectateTarget:SetValues(values) end)
+        end
+    end
+
+    local nextUpdate = 0
+    local conn = RunService.Heartbeat:Connect(function()
+        local now = os.clock()
+        if now < nextUpdate then return end
+        nextUpdate = now + 0.25
+
+        if not getgenv().spectateEnabled then
+            if state.Bound then
+                unbindCamera()
+                state.CurrentTarget = nil
+            end
+            return
+        end
+
+        if state.CurrentTarget and not isValidTarget(state.CurrentTarget) then
+            state.CurrentTarget = nil
+        end
+        if not state.CurrentTarget then
+            state.CurrentTarget = selectTarget()
+        end
+        if not state.CurrentTarget then
+            return
+        end
+
+        bindCamera()
+    end)
+
+    local playerConn = Players.PlayerAdded:Connect(refreshTargetDropdown)
+    local removeConn = Players.PlayerRemoving:Connect(function(p)
+        if state.CurrentTarget == p then state.CurrentTarget = nil end
+        task.defer(refreshTargetDropdown)
+    end)
+
+    getgenv().__SpectateCycle = cycleTarget
+
+    return {
+        Clean = function()
+            conn:Disconnect()
+            playerConn:Disconnect()
+            removeConn:Disconnect()
+            unbindCamera()
+            state.CurrentTarget = nil
+            getgenv().__SpectateCycle = nil
+        end,
+    }
+end)()
+
+getgenv().__SpectateClean = Spectate.Clean
+
+
+
+
+
+
+    task.spawn(function()
+        if not game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("MainGui") then
+            while not game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("LoadingScreen") do
+                task.wait()
+            end
+            while game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("LoadingScreen") do
+                task.wait()
+            end
+        end
+        
+        task.wait(1)
+
+        local TextChatService = game:GetService("TextChatService")
+    local messages = {
+        "lose like a good boy",
+        "dogwater",
+        "absolute pepega",
+        "room temp IQ",
+        "cope harder",
+        "seethe",
+        "keep crying",
+        "uninstall kid",
+        "holy skill issue",
+        "you are actually shi",
+        "sit down",
+        "begone thot",
+        "wasted womb",
+        "unplug your pc",
+        "delete the game",
+        "I'm in your walls",
+        "touch grass immediately",
+        "0 and 10",
+        "imagine malding over a lego game",
+        "daddy's home",
+        "stay in the lobby",
+        "bro is actually shaking",
+        "type another paragraph",
+        "cry about it",
+        "who let bro cook?",
+        "bro is lost",
+        "you are an oxygen thief",
+        "bro is a walking NPC",
+        "uninstall and go play minecraft",
+        "beyond me how you're this bad",
+        "ezzzz sit",
+        "shut up bot",
+        "you are pure garbage",
+        "learn to aim",
+        "get shit on",
+        "L + ratio",
+        "womp womp",
+        "stay mad",
+        "clown behavior",
+        "you are the reason this game is dying"
+    }
+        
+        local messageBag = {}
+        local lastMessageTime = 0
+
+        local function refillBag()
+            messageBag = table.clone(messages)
+            for i = #messageBag, 2, -1 do
+                local j = math.random(i)
+                messageBag[i], messageBag[j] = messageBag[j], messageBag[i]
+            end
+        end
+
+        local function getRandomMessage()
+            if #messageBag == 0 then refillBag() end
+            return table.remove(messageBag)
+        end
+
+        local function sendChatMessage()
+            if os.clock() - lastMessageTime < 3 then return end 
+            lastMessageTime = os.clock()
+            
+            local success, err = pcall(function()
+                local channel = TextChatService.TextChannels.RBXGeneral
+                if channel then
+                    channel:SendAsync(getRandomMessage())
+                end
+            end)
+            if not success then
+                warn("[FinisherChat] Failed to send: " .. tostring(err))
+            end
+        end
+
+        refillBag()
+
+        local hookedCount = 0
+
+        for _, v in pairs(getgc(true)) do
+            if type(v) == "table" then
+                local success, func = pcall(function() return rawget(v, "ReplicateFromServer") end)
+                
+                if success and type(func) == "function" then
+                    hookedCount = hookedCount + 1
+                    
+                    local old = func
+                    v.ReplicateFromServer = function(theenemy, about, dotheoffect, idk, killer, ...)
+                        
+
+                        if finisherchaton and about == "FinisherEffect" then 
+                            local enemyPlayer = theenemy and theenemy.Player
+                            local localPlayer = game:GetService("Players").LocalPlayer
+                            
+                            if enemyPlayer and enemyPlayer ~= localPlayer then
+                                sendChatMessage()
+                            else
+                            end
+                        end
+                        
+                        return old(theenemy, about, dotheoffect, idk, killer, ...)
+                    end
+                end
+            end
+        end
+
+        if hookedCount > 0 then
+        else
+            warn("[FinisherChat] Still could not find ANY ReplicateFromServer functions.")
+        end
+    end)
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+
+if not cloneref then
+    cloneref = function(i) return i end
+end
+
+local GuiParent = (gethui and gethui()) or game:GetService("CoreGui")
+if not GuiParent then
+    GuiParent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local existing = GuiParent:FindFirstChild("InsomniaFOV")
+if existing then existing:Destroy() end
+
+local FovGui = Instance.new("ScreenGui")
+FovGui.Name = "InsomniaFOV"
+FovGui.IgnoreGuiInset = true
+FovGui.ResetOnSpawn = false
+FovGui.DisplayOrder = 9999
+FovGui.Parent = GuiParent
+
+local FovCircle = Instance.new("Frame")
+FovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+FovCircle.BackgroundColor3 = Color3.fromRGB(170, 40, 50)
+FovCircle.BackgroundTransparency = 0.92
+FovCircle.BorderSizePixel = 0
+FovCircle.Size = UDim2.fromOffset(240, 240)
+FovCircle.Visible = false
+FovCircle.Parent = FovGui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(1, 0)
+Corner.Parent = FovCircle
+
+local FillGradient = Instance.new("UIGradient")
+FillGradient.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 0.85),
+    NumberSequenceKeypoint.new(1, 0.98)
+})
+FillGradient.Parent = FovCircle
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Thickness = 1.8
+Stroke.Color = Color3.fromRGB(255, 255, 255)
+Stroke.Parent = FovCircle
+
+local StrokeGradient = Instance.new("UIGradient")
+StrokeGradient.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0.0, 0.05),
+    NumberSequenceKeypoint.new(0.5, 0.25),
+    NumberSequenceKeypoint.new(1.0, 0.70)
+})
+StrokeGradient.Parent = Stroke
+
+local SpinAngle = 0
+
+local function getToggleValue()
+    local ok, t = pcall(function() return Library.Toggles end)
+    if ok and t then
+        local fovToggle = t.ragebotfov or t.RagebotFov or t.RagebotFOV
+        if fovToggle then return fovToggle.Value == true end
+    end
+    local env = getgenv().Toggles
+    if env then
+        local fovToggle = env.ragebotfov or env.RagebotFov or env.RagebotFOV
+        if fovToggle then return fovToggle.Value == true end
+    end
+    return getgenv().ragebotfov == true
+end
+
+local function getOption(name, fallback)
+    local ok, opts = pcall(function() return Library.Options end)
+    if ok and opts then
+        local o = opts[name]
+        if o and o.Value ~= nil then return o.Value end
+    end
+    local env = getgenv().Options
+    if env then
+        local o = env[name]
+        if o and o.Value ~= nil then return o.Value end
+    end
+    return getgenv()[name] or fallback
+end
+
+local FovConnection = RunService.RenderStepped:Connect(function(dt)
+    local isEnabled = getToggleValue()
+    FovCircle.Visible = isEnabled
+
+    if not isEnabled then return end
+
+    local c1 = getOption("FovColor1", Color3.fromRGB(170, 40, 50))
+    local c2 = getOption("FovColor2", Color3.fromRGB(255, 110, 120))
+    local radius = getOption("FovRadius", 120)
+    local fillAlpha = getOption("FovFillAlpha", 0.92)
+    local spinSpeed = getOption("FovSpinSpeed", 90)
+    local positionMode = getOption("FovPositionMode", "Screen Center")
+
+    if typeof(c1) ~= "Color3" then c1 = Color3.fromRGB(170, 40, 50) end
+    if typeof(c2) ~= "Color3" then c2 = Color3.fromRGB(255, 110, 120) end
+    if type(radius) ~= "number" then radius = 120 end
+    if type(fillAlpha) ~= "number" then fillAlpha = 0.92 end
+    if type(spinSpeed) ~= "number" then spinSpeed = 90 end
+
+    FovCircle.Size = UDim2.fromOffset(radius * 2, radius * 2)
+    FovCircle.BackgroundColor3 = c1
+    FovCircle.BackgroundTransparency = fillAlpha
+
+    FillGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, c1),
+        ColorSequenceKeypoint.new(1, c2)
+    })
+
+    StrokeGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, c1),
+        ColorSequenceKeypoint.new(0.5, c2),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(25, 25, 30))
+    })
+
+    if positionMode == "Mouse" then
+        local MousePos = UserInputService:GetMouseLocation()
+        FovCircle.Position = UDim2.fromOffset(MousePos.X, MousePos.Y)
+    else
+local camera = workspace.CurrentCamera
+local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+local center = viewport / 2
+local inset = GuiService:GetGuiInset()
+local Y_OFFSET = 50 
+FovCircle.Position = UDim2.fromOffset(center.X, center.Y - inset.Y - Y_OFFSET)
+    end
+
+    SpinAngle = (SpinAngle + (dt * spinSpeed)) % 360
+    StrokeGradient.Rotation = SpinAngle
+    FillGradient.Rotation = SpinAngle
+end)
+
+FovGui.Destroying:Connect(function()
+    if FovConnection then FovConnection:Disconnect() end
+end)
+
+FovGui.Destroying:Once(function()
+    if FovConnection then FovConnection:Disconnect() end
+end)
+
+
+
