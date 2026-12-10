@@ -2499,7 +2499,7 @@ function doRagebot(dt)
             return CFrame.lookAt(targetRoot.Position + behindDir + upDir, targetHitPart.Position)
         end
 
-        return CFrame.lookAt(targetRoot.Position + Vector3.new(0, 3, -4), targetHitPart.Position)
+        return CFrame.lookAt(targetRoot.Position + Vector3.new(0, 3, 4), targetHitPart.Position)
     end
 
     local now = clock()
