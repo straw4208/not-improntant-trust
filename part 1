@@ -2428,8 +2428,16 @@ RageBox:AddDropdown("RagebotPosition", {
 })
 
 
+local Players = game:GetService("Players")
+local Player = Players.LocalPlayer
+
 isTeammate = isTeammate or function(plr)
-    return plr == Player or (Player.Team and plr.Team == Player.Team)
+    if not plr or not Player then return false end
+    if plr == Player then return true end
+    if Player.Team and plr.Team then
+        return plr.Team == Player.Team
+    end
+    return false
 end
 
 local function getClosestVoidedPlayer()
@@ -2472,14 +2480,17 @@ local dropdown = RageBox:AddDropdown("Ragebottarget", {
     Callback = function(v)
         if v == "normal" then
             ragebotmode = "normal"
-            ragebottarget = nil 
+            ragebottarget = nil
         elseif v == "voided player" then
+            ragebotmode = "custom"
             ragebottarget = getClosestVoidedPlayer()
         else
             local plr = Players:FindFirstChild(v)
             if plr then
+                ragebotmode = "custom"
                 ragebottarget = plr
             else
+                ragebotmode = "normal"
                 ragebottarget = nil
             end
         end
@@ -2493,25 +2504,25 @@ local function refresh()
     if dropdown then
         if type(dropdown.Refresh) == "function" then
             pcall(function() dropdown:Refresh(newList) end)
-        
         elseif type(dropdown.Update) == "function" then
             pcall(function() 
                 dropdown.Values = newList 
                 dropdown:Update() 
             end)
-        
         elseif dropdown.Values then
             dropdown.Values = newList
         end
     end
 
-    if ragebottarget and not ragebottarget.Parent then
-        ragebotmode = "normal"
-        ragebottarget = nil
-        if type(dropdown.SetValue) == "function" then
-            pcall(function() dropdown:SetValue("normal") end)
-        elseif type(dropdown.Set) == "function" then
-            pcall(function() dropdown:Set("normal") end)
+    if ragebottarget and typeof(ragebottarget) == "Instance" then
+        if ragebottarget:IsA("Player") and not ragebottarget.Parent then
+            ragebotmode = "normal"
+            ragebottarget = nil
+            if type(dropdown.SetValue) == "function" then
+                pcall(function() dropdown:SetValue("normal") end)
+            elseif type(dropdown.Set) == "function" then
+                pcall(function() dropdown:Set("normal") end)
+            end
         end
     end
 end
@@ -2526,6 +2537,8 @@ Players.PlayerRemoving:Connect(refresh)
 for _, plr in ipairs(Players:GetPlayers()) do
     plr:GetPropertyChangedSignal("Team"):Connect(refresh)
 end
+
+
 local CustomRageXSlider = RageBox:AddSlider("CustomRageX", {
     Text = "Custom X Offset",
     Default = 0,
